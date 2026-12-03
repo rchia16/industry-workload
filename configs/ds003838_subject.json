@@ -1,0 +1,12 @@
+{
+  "inputs": [
+    "data/ds003838/features.csv"
+  ],
+  "output_dir": "results/ds003838_60s",
+  "duration": 60,
+  "modality": "eeg_ppg",
+  "protocol": "subject",
+  "model": "logistic_regression",
+  "inner_folds": 3,
+  "seed": 42
+}

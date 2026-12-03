@@ -1,0 +1,13 @@
+{
+  "inputs": [
+    "data/cog/features.csv"
+  ],
+  "output_dir": "results/cog_task_subject_60s",
+  "duration": 60,
+  "modality": "eeg",
+  "protocol": "task_subject",
+  "inner_protocol": "subject",
+  "model": "logistic_regression",
+  "inner_folds": 3,
+  "seed": 42
+}

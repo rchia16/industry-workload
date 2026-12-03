@@ -1,0 +1,12 @@
+{
+  "inputs": [
+    "data/unive/features.csv"
+  ],
+  "output_dir": "results/unive_task_subject_120s",
+  "duration": 120,
+  "modality": "eeg_ppg",
+  "protocol": "task_subject",
+  "model": "logistic_regression",
+  "inner_folds": 3,
+  "seed": 42
+}

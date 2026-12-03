@@ -1,0 +1,703 @@
+{
+  "created_at": "2026-12-03T06:01:22.116918+00:00",
+  "git_head": "70b502acaa1bfec796a5f5d44c27a7d9db85e20e",
+  "git_status": " M README.md\n M ds003838_binary.py\n M evaluator.py\n M main.py\n M models/probabilistic.py\n M predict_ds003838.py\n M reporting.py\n M requirements.txt\n M scripts/ds003838_paper_figures.py\n M standalone_predict_ds003838.py\n M tests/test_ds003838_inference.py\n M tests/test_ds003838_paper_figures.py\n M tests/test_ds003838_voting.py\n M trainer.py\n?? HAL_IMU_RESEARCH.md\n?? analyse_smooth_prob_ds003838.py\n?? datasets/hal_multimodal.py\n?? datasets/hal_ppg.py\n?? datasets/ppg_logistic.py\n?? datasets/ppg_stream.py\n?? ds003838_four_class.py\n?? ds003838_regression.py\n?? hal_multimodal.py\n?? industry-workload/\n?? matlab/\n?? models/ppg_binary.py\n?? ppg_binary.py\n?? ppg_hal.py\n?? ppg_historical.py\n?? ppg_logistic.py\n?? ppg_saved_weights.py\n?? scripts/plot_best_probability_timelines.py\n?? scripts/plot_binary_interaction.py\n?? scripts/plot_cog_soft_voting.py\n?? scripts/plot_cross_dataset_interaction.py\n?? scripts/plot_within_dataset_timelines.py\n?? scripts/run_ds003838_regression.sh\n?? tests/test_analyse_smooth_prob_ds003838.py\n?? tests/test_binary_interaction.py\n?? tests/test_cross_dataset_interaction.py\n?? tests/test_ds003838_four_class.py\n?? tests/test_ds003838_regression.py\n?? tests/test_hal_multimodal.py\n?? tests/test_hal_ppg.py\n?? tests/test_ppg_binary_stream.py\n?? tests/test_ppg_historical.py\n?? tests/test_ppg_logistic.py\n?? tests/test_ppg_saved_weights.py\n",
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 5016,
+      "sha256": "70efd07c5c8cb36cc8249fb442669b4cd1aed15fac16f1f169ddbdd0cae71a68"
+    },
+    {
+      "path": "AGENTS.md",
+      "bytes": 17331,
+      "sha256": "f7387b593261a95542ca4d4de75519340ad06536f8a00592e3065811cf490e1d"
+    },
+    {
+      "path": "HAL_IMU_RESEARCH.md",
+      "bytes": 10783,
+      "sha256": "66a220bacfa0bb80ac0543ce969601796e43eb47c7a28127fdce9301b4c3c49d"
+    },
+    {
+      "path": "README.md",
+      "bytes": 94937,
+      "sha256": "827600e0eace84e0e5784b12720154d3e0157300dbbbf2eeec97f7a3532a34ac"
+    },
+    {
+      "path": "analyse_smooth_prob_ds003838.py",
+      "bytes": 9902,
+      "sha256": "9db86cb908ba497a723c44790b2f4ce06edf17bc73e389ca895a812c8fab8fea"
+    },
+    {
+      "path": "analyze_ds007554.py",
+      "bytes": 8043,
+      "sha256": "112755adc5ab75d782b2a263b3c2938400505103d646db7140cda5e55742e10f"
+    },
+    {
+      "path": "build_cog_workload_npz.py",
+      "bytes": 5942,
+      "sha256": "3607bff59e87020451e48ca01ef0b43b80a38f8188611d6b2191c1c772c7e50a"
+    },
+    {
+      "path": "build_ds003838_example_npz.py",
+      "bytes": 4734,
+      "sha256": "2eb03568858c0d4131591b161511e41172a63f6cfbd01d803cbffbc12d098abd"
+    },
+    {
+      "path": "cog_workload.py",
+      "bytes": 12467,
+      "sha256": "8792755be18b6acd3c1687ee51e627b25233e3090efe02319aa375d0017f292f"
+    },
+    {
+      "path": "cog_workload_chunks.npz",
+      "bytes": 51254162,
+      "sha256": "636024405c093d20cf5a0c175ada4d30dcea43d335007b1e5f3b5917cd555b9c"
+    },
+    {
+      "path": "compare_cog_workload.py",
+      "bytes": 16010,
+      "sha256": "525c02d291106834132d98fb5606bef8ec8348212419bd6cea0be96c39dcf6cd"
+    },
+    {
+      "path": "data_analysis.py",
+      "bytes": 36161,
+      "sha256": "5981ef2b6c3047689a4ea09af8c08dcff27a37ad5ae5454c8db844aa13659546"
+    },
+    {
+      "path": "datasets/__init__.py",
+      "bytes": 1112,
+      "sha256": "923fc4f06d5e88c69ec2bec542bc6ab9fc0caea590dff55d886ea68961930fd5"
+    },
+    {
+      "path": "datasets/dataset.py",
+      "bytes": 29556,
+      "sha256": "e1df887ee574a1e1140212867664b79a000b441c45c62804d2bc4b99829b5731"
+    },
+    {
+      "path": "datasets/ds003838.py",
+      "bytes": 21109,
+      "sha256": "02d0752acb0376098a1d1cdc9efb5b3cc223e2de1726f33a903f2aa162f66d2e"
+    },
+    {
+      "path": "datasets/ds003838_long.py",
+      "bytes": 11647,
+      "sha256": "f756742ecc4f5b9dec25a51f50e036d3a984579843d1458ee78e0d83358f988c"
+    },
+    {
+      "path": "datasets/hal_multimodal.py",
+      "bytes": 8690,
+      "sha256": "b55af1443f20149255225f27e0a1d453902bd8ef54a3488ef73a0cf065adab50"
+    },
+    {
+      "path": "datasets/hal_ppg.py",
+      "bytes": 9141,
+      "sha256": "bc0ecc534f119c35f12c8f06d3c96cd0b1f8ac760383ccb600eca363ad8b7130"
+    },
+    {
+      "path": "datasets/ppg.py",
+      "bytes": 15593,
+      "sha256": "6c356a45591c054ba1d88cdd784b0da882318e5add0e138ab3d81485ee5fba5c"
+    },
+    {
+      "path": "datasets/ppg_logistic.py",
+      "bytes": 10807,
+      "sha256": "21491ba80841cc77af55334e9f04668c59e9767863922ca9693211aa259efb7a"
+    },
+    {
+      "path": "datasets/ppg_stream.py",
+      "bytes": 20586,
+      "sha256": "cb3aa22316a66706b79104e72d8cc656611be140eaf1a4706dd42c73e0b0e206"
+    },
+    {
+      "path": "digitalsignalprocessing.py",
+      "bytes": 28819,
+      "sha256": "6d37088e6e55202b920333b2f8a03c361a4a14d575a04a6750f2396bd3639fdd"
+    },
+    {
+      "path": "ds003838_binary.py",
+      "bytes": 40549,
+      "sha256": "31a509aa66469224a79d337d5700271598b47ea4adc0422b9e054ec067f438e2"
+    },
+    {
+      "path": "ds003838_four_class.py",
+      "bytes": 13670,
+      "sha256": "3916cff98508b26ce242172945b872e38286e66effffd9ebe73122a6d58cdccb"
+    },
+    {
+      "path": "ds003838_regression.py",
+      "bytes": 30741,
+      "sha256": "dc31a11d0d4b940764f9e43ebd2610e3a8ca986009f55a126af927c44ec9ff4f"
+    },
+    {
+      "path": "evaluator.py",
+      "bytes": 8045,
+      "sha256": "199ecb7aa384706b850a39e7e6b7b81753881e99291a16a0d5f8f1e0edfb99e3"
+    },
+    {
+      "path": "extract_ppg_features.py",
+      "bytes": 4890,
+      "sha256": "aa54f8c6b6e76ff454e7b8f67b16ea058d7b6124fab95f72b58b17d82304cef2"
+    },
+    {
+      "path": "feature_discriminability.md",
+      "bytes": 5254,
+      "sha256": "f48030f47c141f0657afebdc3f470c9f761230f3eab4ce96739b5d4016ffffcd"
+    },
+    {
+      "path": "hal_multimodal.py",
+      "bytes": 20923,
+      "sha256": "b5d3d99bdca0a184c6e514f873a670b707436b33010c6968e6b32c9aa5b17de4"
+    },
+    {
+      "path": "main.py",
+      "bytes": 56409,
+      "sha256": "627682bcdfb7f74680e34051da60a71826404cbe802677198af0c2d125c71d16"
+    },
+    {
+      "path": "matlab/README.md",
+      "bytes": 12220,
+      "sha256": "01e471a639d428d417433e9509a85e0eabc60c494e59ee925f9816c6ba635b51"
+    },
+    {
+      "path": "matlab/hal_align_window.m",
+      "bytes": 1005,
+      "sha256": "144c3bfc005b16454dc236364ed03645560501c2b35e53783a67dc476028c4a5"
+    },
+    {
+      "path": "matlab/hal_calibrate.m",
+      "bytes": 1078,
+      "sha256": "1d8429d44520e963016ee745831c867d845ece7c9bb9f45451f490b617f53041"
+    },
+    {
+      "path": "matlab/hal_features.m",
+      "bytes": 1140,
+      "sha256": "e7740fec23ac536d313f29f638cf9ad5cf77401b658e538d5907cd4d277ebbd3"
+    },
+    {
+      "path": "matlab/hal_imu_features.m",
+      "bytes": 1961,
+      "sha256": "1228af6be6e4c8783a1b4b48931b6c8df9a6cf7eb8a2e528020fc4c9ee155c5b"
+    },
+    {
+      "path": "matlab/hal_stream_data.m",
+      "bytes": 467,
+      "sha256": "242e647b28cf8050387993c09ffd47239651216ce49cd26c26babf4d55f72b33"
+    },
+    {
+      "path": "matlab/hal_stream_init.m",
+      "bytes": 1603,
+      "sha256": "5c6e2ebda1173b6f99f8c5a5799d4014164ef538d98373b5b58cfe7835158bd7"
+    },
+    {
+      "path": "matlab/ppg_calibrate.m",
+      "bytes": 1688,
+      "sha256": "83f48a7eb0a112149e57815d96364b3f603939fa61e2df546ac14aaa31fa8f00"
+    },
+    {
+      "path": "matlab/ppg_features.m",
+      "bytes": 1968,
+      "sha256": "ab3d3447cedbc2a262db30840d0834c168f28dfe14049a7550d79c3da0c81775"
+    },
+    {
+      "path": "matlab/ppg_filter.m",
+      "bytes": 1982,
+      "sha256": "b993b310fc09537d5f1648688d2340d8abe8406cb171ca867c93c85f3af28825"
+    },
+    {
+      "path": "matlab/ppg_logistic_features.m",
+      "bytes": 2799,
+      "sha256": "57aa9a3585b5dde7eddcc01c017d8e6cca58dad636d0fa69c7dbbe3d6a9d2416"
+    },
+    {
+      "path": "matlab/ppg_normalize.m",
+      "bytes": 895,
+      "sha256": "94511c01464705beb4e15425ebffe2374c30075912c0aa745169d8b8b71bd823"
+    },
+    {
+      "path": "matlab/ppg_predict.m",
+      "bytes": 2038,
+      "sha256": "760c442b245265b87942558860367ceaeb5d42e8922461c8ff2557e3d742b1d3"
+    },
+    {
+      "path": "matlab/ppg_predict_condition.m",
+      "bytes": 1232,
+      "sha256": "c2310e3f3277f445051415cb883055a6a3c08feccec1a9194036b8d3823c3aee"
+    },
+    {
+      "path": "matlab/ppg_predict_delta.m",
+      "bytes": 583,
+      "sha256": "77a2ed543efe16e1480983c5727495ce9790311d1ba025a7a44c91aaca8433d3"
+    },
+    {
+      "path": "matlab/ppg_stream_init.m",
+      "bytes": 1687,
+      "sha256": "d59ec5241e321a6f885663b995d23cb93cd6cf83523d73c9b19ebeedd7d0bff5"
+    },
+    {
+      "path": "matlab/replay_ppg.m",
+      "bytes": 833,
+      "sha256": "4efac56c49d41cd396720dc0b1ddf5c83a8677f226da54669457faa72c6088d1"
+    },
+    {
+      "path": "matlab/run_hal_lsl.m",
+      "bytes": 7449,
+      "sha256": "11e26f29c65212ac9cfdac279d8a14a09e8b8326b52fc8e11e8edd5c47e02c00"
+    },
+    {
+      "path": "matlab/run_ppg_lsl.m",
+      "bytes": 2296,
+      "sha256": "37cd5c5f4556e65fc09ad9cd64f55846f233082d26f40560fff9e2f3a4891b73"
+    },
+    {
+      "path": "matlab/update_hal.m",
+      "bytes": 6421,
+      "sha256": "27bc52bf6ca72d31f45bd95762543d0f2c1bdb075b1d3ea1016120e164a3bb0d"
+    },
+    {
+      "path": "matlab/update_ppg.m",
+      "bytes": 4704,
+      "sha256": "5005536d9720d396a47201ae9532209713da9a36c6c5a5d4c780f4aaeeed1210"
+    },
+    {
+      "path": "matlab/validate_hal_multimodal.m",
+      "bytes": 2746,
+      "sha256": "8bb3cbff7d760dc231138ccb78f78bb6d529cbf39037f383a5c75622fbc37725"
+    },
+    {
+      "path": "matlab/validate_hal_stream.m",
+      "bytes": 2966,
+      "sha256": "7ade3ab22395321038562b62ca950d18e59c2311891fa2af09739debfcd046ae"
+    },
+    {
+      "path": "matlab/validate_ppg.m",
+      "bytes": 3292,
+      "sha256": "6130bd05baae7c7f0b22f94e42fe2b23f4fe98f028b4a0238ffb4dca4dcde869"
+    },
+    {
+      "path": "matlab/validate_ppg_historical.m",
+      "bytes": 1348,
+      "sha256": "eb519233fcc0c90dd27c1b858ee973efbec803a503cd07b9ed429538c52caec0"
+    },
+    {
+      "path": "matlab/validate_ppg_mixed.m",
+      "bytes": 1351,
+      "sha256": "93f041cc6d8e53b84d664e681d3a788d226c370196eb117aca7563c1f31ea617"
+    },
+    {
+      "path": "matlab/validate_ppg_saved_weights.m",
+      "bytes": 1649,
+      "sha256": "277895c1b62030cc35339fd352b3621bb4bf66d8a668bf48c2821a962a1eb554"
+    },
+    {
+      "path": "models/__init__.py",
+      "bytes": 79,
+      "sha256": "543595e13b432e592dea0846bf52b5760f68ab8875e9fbc9e085f2693c89501f"
+    },
+    {
+      "path": "models/eegnet.py",
+      "bytes": 2154,
+      "sha256": "bc0d5f259156421015c3ef2ddb7242bc233ec5b9cde1a28f60ad7baf8a8974d2"
+    },
+    {
+      "path": "models/ppg_binary.py",
+      "bytes": 5847,
+      "sha256": "33abaa3e3b7f3d9869809b892c4230e5c1ae8742c2ce855a3e455981b990f130"
+    },
+    {
+      "path": "models/probabilistic.py",
+      "bytes": 17984,
+      "sha256": "ea0c1fa4c9ba2920153c7cb6c4d4ccdcdf7bedde2b1fabf125b9cc03dafd1c2c"
+    },
+    {
+      "path": "nohup.out",
+      "bytes": 7200,
+      "sha256": "acff6a00734b731a937e2d7cfb34420bbf6b1721e194f546427b542a21e77b14"
+    },
+    {
+      "path": "ppg_binary.py",
+      "bytes": 22314,
+      "sha256": "541e692b6d4dac582f323bd63e64bc9ed0fe152af622db042a91553f6277dbb4"
+    },
+    {
+      "path": "ppg_hal.py",
+      "bytes": 10487,
+      "sha256": "2c0cd043de9a496539fbd79ad002c80336ba289613f908b1bcddf78deebad016"
+    },
+    {
+      "path": "ppg_historical.py",
+      "bytes": 15495,
+      "sha256": "81a33ea8f9d9f5fecca9d7a6519fe838dd31fc2482a374424746576c3786386c"
+    },
+    {
+      "path": "ppg_logistic.py",
+      "bytes": 15403,
+      "sha256": "4ab9a619a5c30fee7939396d19300feb922f3890892d95e18d68ddc70d0f4871"
+    },
+    {
+      "path": "ppg_main.py",
+      "bytes": 14477,
+      "sha256": "f1fd1032473cebe470d23951e5d34d250a2b983bda231d2c5c0ed373303381d4"
+    },
+    {
+      "path": "ppg_saved_weights.py",
+      "bytes": 10237,
+      "sha256": "02d3448680611a673d4010500ac0279549168b69c93f4ee02a8f0ebc773db1a0"
+    },
+    {
+      "path": "predict_ds003838.py",
+      "bytes": 29795,
+      "sha256": "2faecca72af6a2fe95519f912b6d3a3305c36d30f14f4536a9db2af8cd928464"
+    },
+    {
+      "path": "prepare_cog_epochs.py",
+      "bytes": 1315,
+      "sha256": "d82f8c997f0e87015c1a143025cdea73f0676a2b9916169a166992d3582f53bd"
+    },
+    {
+      "path": "prepare_ds003838_epochs.py",
+      "bytes": 18981,
+      "sha256": "2469c74cb42fe8c384a167e4adde5485b8145fcbb949128e7425626f9f749158"
+    },
+    {
+      "path": "prepare_ds007262_epochs.py",
+      "bytes": 1270,
+      "sha256": "300e1e4509edda1aaf4c023d09c7c9bb4f99436c33146b83862c517b29ec4f69"
+    },
+    {
+      "path": "prepare_ds007554_epochs.py",
+      "bytes": 1054,
+      "sha256": "0d59c2ee823b94e7d87271f91f81976337fd06d02fddc1ff95aad00fe68927a0"
+    },
+    {
+      "path": "prepare_epochs.py",
+      "bytes": 8592,
+      "sha256": "bb214e724617c8ebb05c2ac0ed5e83d0c6d9f2f1e33609d5916fc973185524f6"
+    },
+    {
+      "path": "prepare_incog_epochs.py",
+      "bytes": 1086,
+      "sha256": "60d1fa96ff9fad1af7c78bea812ed7e2d2b469a46337ae8fa4385ed05beb81c8"
+    },
+    {
+      "path": "prepare_mental_arithmetic_epochs.py",
+      "bytes": 1121,
+      "sha256": "4f18eb0917013281449bb9e7d7a5d0495dfb6d922145e726e4552301e90038b7"
+    },
+    {
+      "path": "prepare_nm000249_epochs.py",
+      "bytes": 1052,
+      "sha256": "da9553504beb4f3b49eb2a6f8d904c714dbffcc60695f7d8f04209ed53bf4688"
+    },
+    {
+      "path": "prepare_stew_epochs.py",
+      "bytes": 1049,
+      "sha256": "c632a38dd8ec1c9e81cae91a298acfc93aafbdd7e429b43958a5850609fb0c74"
+    },
+    {
+      "path": "prepare_unive_epochs.py",
+      "bytes": 2706,
+      "sha256": "844b08c320978afe68d02f03f26f6ec310833be9a5f1f7f2b4646843a57d2997"
+    },
+    {
+      "path": "prepare_unive_ppg.py",
+      "bytes": 7434,
+      "sha256": "32cb42ba103650aa4e1ae523d25b2d480ca9e2b4d3a65743714f8b9886cebf73"
+    },
+    {
+      "path": "preprocess.py",
+      "bytes": 67507,
+      "sha256": "e272a9b9a483ae0d19de159ea98d3c265462c94ea78ed785bf6e4033bca5cdeb"
+    },
+    {
+      "path": "reporting.py",
+      "bytes": 44691,
+      "sha256": "6a65fca2a235b55bb74e63c35365568500563bc281d5369b43b97fde901d6758"
+    },
+    {
+      "path": "requirements.txt",
+      "bytes": 176,
+      "sha256": "e5473c8ff889edc1b97c6cb7b06e6167e70fee137b2bf6bb1d01a4eaa607c360"
+    },
+    {
+      "path": "scripts/cog_sensitivity.py",
+      "bytes": 4348,
+      "sha256": "99d7fba519c6acc02e9f5284b7868a6abadf6e154a0ce45db54a0b52bd40f364"
+    },
+    {
+      "path": "scripts/ds003838_paper_figures.py",
+      "bytes": 32688,
+      "sha256": "6611acf7c8ba8cce51b40aa414e0e6ab2ae1077963a7327bdb4e50e1381089ce"
+    },
+    {
+      "path": "scripts/fetch_ds007262_eeg.py",
+      "bytes": 2951,
+      "sha256": "6efb8682be8706866de8f209ec5d6150f6f5ebe51e6494e0b01f7a70f93da259"
+    },
+    {
+      "path": "scripts/incog.sh",
+      "bytes": 274,
+      "sha256": "d219ea56e6040159dc72fdbd5f54777a26b92090f54c91e746fe4dbc8c1dcc45"
+    },
+    {
+      "path": "scripts/plot_best_probability_timelines.py",
+      "bytes": 5361,
+      "sha256": "947e0fe60512c7a6724d342ae060040b1b84d5405a723d9122e904f85541f516"
+    },
+    {
+      "path": "scripts/plot_binary_interaction.py",
+      "bytes": 17727,
+      "sha256": "88a3edf00a359c10b7f58a759b440a849a45a67cc345f5866692ac01ce102aee"
+    },
+    {
+      "path": "scripts/plot_cog_soft_voting.py",
+      "bytes": 10935,
+      "sha256": "899354e63cd3e817a592d9488d915e7faca923fac33ddcb69e24535631e7dc81"
+    },
+    {
+      "path": "scripts/plot_cross_dataset_interaction.py",
+      "bytes": 30236,
+      "sha256": "7387eeaaca161d6a06914e082118cd8fc2a71d43c2ecca37711bc9973ba3fe0a"
+    },
+    {
+      "path": "scripts/plot_within_dataset_timelines.py",
+      "bytes": 10910,
+      "sha256": "db97051f60abe8a6c286cd7137a3255b06bb2ff9e23b86cc251289199b317afd"
+    },
+    {
+      "path": "scripts/rank_feature_discriminability.py",
+      "bytes": 10648,
+      "sha256": "f2b898d0ea4e9dedd9641afb67a2b03eea4a5791f8790480cfdd23f67dbda8db"
+    },
+    {
+      "path": "scripts/run_ds003838_regression.sh",
+      "bytes": 1024,
+      "sha256": "d6dcbfef38a1fd671c114f884078aab2693879c5627043cd59cc0232a47c3d9c"
+    },
+    {
+      "path": "scripts/top_feature_rest_figure.py",
+      "bytes": 27757,
+      "sha256": "42e4fe1543df7daa2ec3e13fec2c83aa9eff21c9d6310a0076b49d1b16fbab11"
+    },
+    {
+      "path": "scripts/unive_ppg.sh",
+      "bytes": 627,
+      "sha256": "775825d387535cf7730d02da78e29c5f6e13563ea1b91683224c76c2b77b7351"
+    },
+    {
+      "path": "self_report_regression.py",
+      "bytes": 12192,
+      "sha256": "2eaed6e2f3c2e1f77e16d4ff102730cbc106cd11a9787f3ff55dc7299293c07b"
+    },
+    {
+      "path": "standalone_predict_ds003838.py",
+      "bytes": 24497,
+      "sha256": "5f9a8be589f9c1554f72693aba18987d279a136345366463ca3a7a804378a4c5"
+    },
+    {
+      "path": "subject_robust_features_report.md",
+      "bytes": 6971,
+      "sha256": "23557cefe006fa0d32977be15c3c8442684d96af1650d807cde6723815af8374"
+    },
+    {
+      "path": "tests/test_analyse_smooth_prob_ds003838.py",
+      "bytes": 1898,
+      "sha256": "d8e5a99372c940c94a2bb270313ec22805e06b603fd14e9881b2f4cd067d1b82"
+    },
+    {
+      "path": "tests/test_binary_interaction.py",
+      "bytes": 5422,
+      "sha256": "c6fda9cbd83c673cc296585ac720a7d84c001896cc237436167455f0f5e286ac"
+    },
+    {
+      "path": "tests/test_classification.py",
+      "bytes": 22823,
+      "sha256": "143dd27eafa3a0d66ef12e2bd7a53bd9c91260aa841e7fb3d27932737b9c71b1"
+    },
+    {
+      "path": "tests/test_cog_workload.py",
+      "bytes": 4308,
+      "sha256": "8656b8629179ea608201b7ed3d863069c874f73c82e4948e1176191407b198c6"
+    },
+    {
+      "path": "tests/test_cross_dataset_interaction.py",
+      "bytes": 4037,
+      "sha256": "8a9cebafcb91da1b1f67e9bb314a8e6c6c52b9092c76cb5a3bbd996d3a63851c"
+    },
+    {
+      "path": "tests/test_data_analysis.py",
+      "bytes": 13694,
+      "sha256": "402955079dce1fc311c5d5558b123c7bd0b6b7ca3e0d191562a5bdb81d0695e1"
+    },
+    {
+      "path": "tests/test_ds003838_binary.py",
+      "bytes": 18398,
+      "sha256": "0cb2a47444e7baf1bd196641d2df88f8da78f1dc7cd99f0b06162b07543b3989"
+    },
+    {
+      "path": "tests/test_ds003838_classification.py",
+      "bytes": 8368,
+      "sha256": "9fbedb29f56f7bd6f833c94da31c419bfe7af042837f029914ad6c9bcf1f90f9"
+    },
+    {
+      "path": "tests/test_ds003838_four_class.py",
+      "bytes": 3730,
+      "sha256": "8cce6040d3e3b9c3d73ae3a998dee2afd07b0f2d2ce0902514c69f9a0f1f684b"
+    },
+    {
+      "path": "tests/test_ds003838_inference.py",
+      "bytes": 20693,
+      "sha256": "b660e40c863117875fb9baefaa241817b774f78b233a3e5db2b4c6c595531576"
+    },
+    {
+      "path": "tests/test_ds003838_long.py",
+      "bytes": 6344,
+      "sha256": "94d062b204fd85255dd0bf273db32e15f3fee2f1d9ed62c5107a858170e219dd"
+    },
+    {
+      "path": "tests/test_ds003838_paper_figures.py",
+      "bytes": 12896,
+      "sha256": "f13e375c5eafd7b2b6f8807fc37d04ea8a3f1ad95fe6c0c56ad2b0036a3e2c9e"
+    },
+    {
+      "path": "tests/test_ds003838_preprocessing.py",
+      "bytes": 9326,
+      "sha256": "e4fb8588f7cbc1f9860d0880f286d4eed9f7c532b8e2a3910891c6af176b544a"
+    },
+    {
+      "path": "tests/test_ds003838_probabilistic.py",
+      "bytes": 6813,
+      "sha256": "58c17bbaa307e72ce7b636bc0374debe346c93b9392b25b4f13354b682f30771"
+    },
+    {
+      "path": "tests/test_ds003838_regression.py",
+      "bytes": 8193,
+      "sha256": "0f1d705298338b2ac82784ace4c3f6ea961c685221efb0df7ab66a36c851b0bd"
+    },
+    {
+      "path": "tests/test_ds003838_voting.py",
+      "bytes": 6676,
+      "sha256": "6e055efca2648fa8cebafcce90fabe6e24233db1c33079334da1e0595c2e686f"
+    },
+    {
+      "path": "tests/test_ds007262_preprocessing.py",
+      "bytes": 5497,
+      "sha256": "6e90b157aac930b1f4e4d578c00dd332eddfe7637d03b409a983dce5bf153542"
+    },
+    {
+      "path": "tests/test_ds007554_analysis.py",
+      "bytes": 2375,
+      "sha256": "7ffc7e89d691004019efcfef7df3f7b910145e4eec91311eb45787d91b4e5d45"
+    },
+    {
+      "path": "tests/test_ds007554_preprocessing.py",
+      "bytes": 4159,
+      "sha256": "4f1cf140c9505670038e2a6344ca92b97e91f473b889d07e09efd5a33a21e1e2"
+    },
+    {
+      "path": "tests/test_hal_multimodal.py",
+      "bytes": 4553,
+      "sha256": "20cda016b1b53c53f87c93f6425b18f2d3861c8710acb52ad0978d2f4207bde8"
+    },
+    {
+      "path": "tests/test_hal_ppg.py",
+      "bytes": 4709,
+      "sha256": "938f4a5f011ceabcdf3428c1afaeab214d873ce03f1b14d7313bebb6554995f0"
+    },
+    {
+      "path": "tests/test_mental_arithmetic_preprocessing.py",
+      "bytes": 3486,
+      "sha256": "a76b277fa9f691b2875d80f6ed7b093e891993770be6d9ee30bdfa9a77862df8"
+    },
+    {
+      "path": "tests/test_nm000249_preprocessing.py",
+      "bytes": 4078,
+      "sha256": "eeacbee8960cf5c85776178661ed9cf6c9116d8cefe5b9d5d562d98aeb2493c7"
+    },
+    {
+      "path": "tests/test_ppg.py",
+      "bytes": 9512,
+      "sha256": "8e6784e8f5505308e4239fd302cec0d4bbb14fcfb9536fd6de556aaf517ce8cd"
+    },
+    {
+      "path": "tests/test_ppg_binary_stream.py",
+      "bytes": 9985,
+      "sha256": "56697a9f80656b479c47d3a8d9c06a88767656471ef4bf812c901b4ea886b8a0"
+    },
+    {
+      "path": "tests/test_ppg_historical.py",
+      "bytes": 1292,
+      "sha256": "dbbd465f5f7e93cc458f043616c3600a0bb8a6dcadb2ecc0541a304480061799"
+    },
+    {
+      "path": "tests/test_ppg_logistic.py",
+      "bytes": 4391,
+      "sha256": "a52ec9fa3c697c13dd4fe98508e1adc9f84c1d82059b0e92ffbb5f762ccc617f"
+    },
+    {
+      "path": "tests/test_ppg_saved_weights.py",
+      "bytes": 1984,
+      "sha256": "21d9dc155306b76bdc28a29e3860e3250ca40183eb71a6ca075ff984ba290fe1"
+    },
+    {
+      "path": "tests/test_prepare_cog_epochs.py",
+      "bytes": 4696,
+      "sha256": "04a62610ad102bdd4d4ffb5851c7c9e690f4ce3d60739ce417d146021d50efda"
+    },
+    {
+      "path": "tests/test_preprocess.py",
+      "bytes": 16979,
+      "sha256": "f8bc6897cd14efd5e55cd374d9f366e245a44d3cd2d6119466c718297a06faea"
+    },
+    {
+      "path": "tests/test_self_report_regression.py",
+      "bytes": 4708,
+      "sha256": "70ff498978e91a89ec6aff466780b7a4034c078d26a50edea493694011e4912e"
+    },
+    {
+      "path": "tests/test_stew_preprocessing.py",
+      "bytes": 3888,
+      "sha256": "a8f27ff68b60823fa8d40e8d88742c34dc7539f2f80d3f32a1be0e99fd144a8a"
+    },
+    {
+      "path": "tests/test_top_feature_rest_figure.py",
+      "bytes": 4754,
+      "sha256": "002dbf1e6b4d995d159eaf9171b12096d0b6fff20aeb28f9be3d3079143b39bf"
+    },
+    {
+      "path": "tests/test_unive_multimodal.py",
+      "bytes": 5341,
+      "sha256": "783f61e399cb865bd625a4c66332a36aae4a8f74fd231a3aecae31faf8ecc116"
+    },
+    {
+      "path": "tests/test_unive_preprocessing.py",
+      "bytes": 5125,
+      "sha256": "1596db2d23838d060806ec3ace59b01bf563d703de65c6879f21219699bf13af"
+    },
+    {
+      "path": "trainer.py",
+      "bytes": 27778,
+      "sha256": "7431e82492eef9b32444b3330b6b4f918334b30c4275cd5fa4f6fde0b2efc88e"
+    },
+    {
+      "path": "unive_multimodal.py",
+      "bytes": 13431,
+      "sha256": "3ca59b7288c36f706b63586e4a8f2f16f206d31e61811e81e664395aa437f10b"
+    },
+    {
+      "path": "urls.txt",
+      "bytes": 15929,
+      "sha256": "e612f82974a58ff4d1801ff3b788942134d0746e5345148a808b4b309de2bfb4"
+    },
+    {
+      "path": "utils/__init__.py",
+      "bytes": 137,
+      "sha256": "7c820c82489d100341f6042ef5a3453538f7a8b7d1fb633ad6cdb71f7e5e07e2"
+    },
+    {
+      "path": "utils/utils.py",
+      "bytes": 897,
+      "sha256": "f85e5affc00d231cc6827e7047dc77cbf42661a3c8f1278ee3c342ddafce9939"
+    }
+  ],
+  "note": "Current tracked and nonignored untracked source; ignored data/results not included. No scientific verification performed."
+}

@@ -1,0 +1,16 @@
+{
+  "inputs": [
+    "data/cog/features.csv"
+  ],
+  "output_dir": "results/cog_eegnet_20s",
+  "duration": 20,
+  "modality": "eeg",
+  "protocol": "subject",
+  "model": "eegnet",
+  "inner_folds": 3,
+  "seed": 42,
+  "device": "auto",
+  "epochs": 50,
+  "patience": 7,
+  "batch_size": 32
+}

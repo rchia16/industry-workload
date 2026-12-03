@@ -1,0 +1,8 @@
+{
+  "reproduction": "cog_soft_vote",
+  "manifest": "data/cog_epochs/cog_epochs.pkl",
+  "cache_dir": "data/cog_epochs/cache",
+  "output_dir": "results/cog_soft_vote",
+  "smoothing_seconds": 60,
+  "seed": 42
+}

@@ -1,0 +1,8 @@
+{
+  "reproduction": "cog_stew_transfer",
+  "cog_manifest": "data/cog_epochs/cog_epochs.pkl",
+  "stew_manifest": "data/stew_epochs/stew_epochs.pkl",
+  "output_dir": "results/cog_stew_epoch_transfer",
+  "smoothing_seconds": 60,
+  "seed": 42
+}

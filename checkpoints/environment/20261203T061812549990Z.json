@@ -1,0 +1,18 @@
+{
+  "started_at": "2026-12-03T06:18:12.549990+00:00",
+  "command": [
+    "singularity",
+    "exec",
+    "/data/raqchia/containers/torch.sif",
+    "python",
+    "-c",
+    "\nimport importlib\nimport importlib.metadata\nimport json\nimport sys\n\npackages = {\n    \"numpy\": \"numpy\", \"scipy\": \"scipy\", \"pandas\": \"pandas\",\n    \"mne\": \"mne\", \"autoreject\": \"autoreject\", \"torch\": \"torch\",\n    \"sklearn\": \"scikit-learn\", \"joblib\": \"joblib\", \"pyxdf\": \"pyxdf\",\n    \"pytest\": \"pytest\", \"matplotlib\": \"matplotlib\", \"h5py\": \"h5py\",\n    \"matio\": \"mat-io\", \"pyarrow\": \"pyarrow\", \"seaborn\": \"seaborn\",\n    \"statsmodels\": \"statsmodels\", \"tabulate\": \"tabulate\",\n    \"threadpoolctl\": \"threadpoolctl\", \"xgboost\": \"xgboost\",\n}\nversions, failures = {}, {}\nfor module, distribution in packages.items():\n    try:\n        importlib.import_module(module)\n        versions[distribution] = importlib.metadata.version(distribution)\n    except Exception as error:\n        failures[distribution] = f\"{type(error).__name__}: {error}\"\nprint(json.dumps({\"python\": sys.version, \"versions\": versions,\n                  \"import_failures\": failures}, indent=2))\nsys.exit(1 if failures else 0)\n"
+  ],
+  "shell_command": "singularity exec /data/raqchia/containers/torch.sif python -c '\nimport importlib\nimport importlib.metadata\nimport json\nimport sys\n\npackages = {\n    \"numpy\": \"numpy\", \"scipy\": \"scipy\", \"pandas\": \"pandas\",\n    \"mne\": \"mne\", \"autoreject\": \"autoreject\", \"torch\": \"torch\",\n    \"sklearn\": \"scikit-learn\", \"joblib\": \"joblib\", \"pyxdf\": \"pyxdf\",\n    \"pytest\": \"pytest\", \"matplotlib\": \"matplotlib\", \"h5py\": \"h5py\",\n    \"matio\": \"mat-io\", \"pyarrow\": \"pyarrow\", \"seaborn\": \"seaborn\",\n    \"statsmodels\": \"statsmodels\", \"tabulate\": \"tabulate\",\n    \"threadpoolctl\": \"threadpoolctl\", \"xgboost\": \"xgboost\",\n}\nversions, failures = {}, {}\nfor module, distribution in packages.items():\n    try:\n        importlib.import_module(module)\n        versions[distribution] = importlib.metadata.version(distribution)\n    except Exception as error:\n        failures[distribution] = f\"{type(error).__name__}: {error}\"\nprint(json.dumps({\"python\": sys.version, \"versions\": versions,\n                  \"import_failures\": failures}, indent=2))\nsys.exit(1 if failures else 0)\n'",
+  "container": "/data/raqchia/containers/torch.sif",
+  "exit_code": 0,
+  "stdout": "{\n  \"python\": \"3.11.10 | packaged by conda-forge | (main, Oct 16 2024, 01:27:36) [GCC 13.3.0]\",\n  \"versions\": {\n    \"numpy\": \"2.3.0\",\n    \"scipy\": \"1.16.3\",\n    \"pandas\": \"2.3.1\",\n    \"mne\": \"1.9.0\",\n    \"autoreject\": \"0.5.0\",\n    \"torch\": \"2.5.1+cu121\",\n    \"scikit-learn\": \"1.7.2\",\n    \"joblib\": \"1.5.3\",\n    \"pyxdf\": \"1.17.0\",\n    \"pytest\": \"9.1.1\",\n    \"matplotlib\": \"3.11.2\",\n    \"h5py\": \"3.16.0\",\n    \"mat-io\": \"1.0.0\",\n    \"pyarrow\": \"22.0.0\",\n    \"seaborn\": \"0.13.2\",\n    \"statsmodels\": \"0.15.0\",\n    \"tabulate\": \"0.10.0\",\n    \"threadpoolctl\": \"3.7.0\",\n    \"xgboost\": \"3.2.0\"\n  },\n  \"import_failures\": {}\n}\n",
+  "stderr": "",
+  "finished_at": "2026-12-03T06:19:04.551877+00:00",
+  "status": "passed"
+}

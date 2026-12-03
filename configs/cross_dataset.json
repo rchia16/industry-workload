@@ -1,0 +1,15 @@
+{
+  "inputs": [
+    "data/cog/features.csv",
+    "data/stew/features.csv"
+  ],
+  "output_dir": "results/cog_stew_transfer_60s",
+  "duration": 60,
+  "modality": "eeg",
+  "protocol": "dataset",
+  "inner_protocol": "subject",
+  "allow_condition_transfer": true,
+  "model": "logistic_regression",
+  "inner_folds": 3,
+  "seed": 42
+}

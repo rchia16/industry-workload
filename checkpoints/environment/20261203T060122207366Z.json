@@ -1,0 +1,18 @@
+{
+  "started_at": "2026-12-03T06:01:22.207366+00:00",
+  "command": [
+    "singularity",
+    "exec",
+    "/data/raqchia/containers/torch.sif",
+    "python",
+    "-c",
+    "\nimport importlib\nimport importlib.metadata\nimport json\nimport sys\n\npackages = {\n    \"numpy\": \"numpy\", \"scipy\": \"scipy\", \"pandas\": \"pandas\",\n    \"mne\": \"mne\", \"autoreject\": \"autoreject\", \"torch\": \"torch\",\n    \"sklearn\": \"scikit-learn\", \"joblib\": \"joblib\", \"pyxdf\": \"pyxdf\",\n    \"pytest\": \"pytest\", \"matplotlib\": \"matplotlib\", \"h5py\": \"h5py\",\n    \"matio\": \"mat-io\", \"pyarrow\": \"pyarrow\", \"seaborn\": \"seaborn\",\n    \"statsmodels\": \"statsmodels\", \"tabulate\": \"tabulate\",\n    \"threadpoolctl\": \"threadpoolctl\", \"xgboost\": \"xgboost\",\n}\nversions, failures = {}, {}\nfor module, distribution in packages.items():\n    try:\n        importlib.import_module(module)\n        versions[distribution] = importlib.metadata.version(distribution)\n    except Exception as error:\n        failures[distribution] = f\"{type(error).__name__}: {error}\"\nprint(json.dumps({\"python\": sys.version, \"versions\": versions,\n                  \"import_failures\": failures}, indent=2))\nsys.exit(1 if failures else 0)\n"
+  ],
+  "shell_command": "singularity exec /data/raqchia/containers/torch.sif python -c '\nimport importlib\nimport importlib.metadata\nimport json\nimport sys\n\npackages = {\n    \"numpy\": \"numpy\", \"scipy\": \"scipy\", \"pandas\": \"pandas\",\n    \"mne\": \"mne\", \"autoreject\": \"autoreject\", \"torch\": \"torch\",\n    \"sklearn\": \"scikit-learn\", \"joblib\": \"joblib\", \"pyxdf\": \"pyxdf\",\n    \"pytest\": \"pytest\", \"matplotlib\": \"matplotlib\", \"h5py\": \"h5py\",\n    \"matio\": \"mat-io\", \"pyarrow\": \"pyarrow\", \"seaborn\": \"seaborn\",\n    \"statsmodels\": \"statsmodels\", \"tabulate\": \"tabulate\",\n    \"threadpoolctl\": \"threadpoolctl\", \"xgboost\": \"xgboost\",\n}\nversions, failures = {}, {}\nfor module, distribution in packages.items():\n    try:\n        importlib.import_module(module)\n        versions[distribution] = importlib.metadata.version(distribution)\n    except Exception as error:\n        failures[distribution] = f\"{type(error).__name__}: {error}\"\nprint(json.dumps({\"python\": sys.version, \"versions\": versions,\n                  \"import_failures\": failures}, indent=2))\nsys.exit(1 if failures else 0)\n'",
+  "container": "/data/raqchia/containers/torch.sif",
+  "exit_code": 255,
+  "stdout": "",
+  "stderr": "INFO:    Mounting image with FUSE.\nfuse: device not found, try 'modprobe fuse' first\nWARNING: squashfuse mount failed, falling back to extraction: encountered error while trying to mount image \"/data/raqchia/containers/torch.sif\" with FUSE at /tmp/rootfs-607340799/root: exit status 1\nINFO:    Converting SIF file to temporary sandbox...\nFATAL:   while preparing image: extraction failed: root filesystem extraction failed: extract command failed: \u001b[91mERROR  : No setuid installation found, for unprivileged installation use: ./mconfig --without-suid\n\u001b[0m: exit status 1\n",
+  "finished_at": "2026-12-03T06:01:32.828128+00:00",
+  "status": "failed"
+}
