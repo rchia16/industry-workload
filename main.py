@@ -64,7 +64,7 @@ def parse_args():
             "--adaptation", nargs="+", choices=["pooled", "individual"], default=["pooled", "individual"]
         )
         p.add_argument("--calibration-seconds", type=float, nargs="+", default=[20.0])
-        p.add_argument("--modalities", nargs="+", default=["eeg"], help="eeg ppg eeg+ppg etc.")
+        p.add_argument("--modalities", nargs="+", default=["eeg"], help="eeg ppg eeg+ppg or HAL ppg+red+spo2")
         p.add_argument(
             "--representations",
             nargs="+",
@@ -314,7 +314,7 @@ def legacy_experiment(config_path):
         raise ValueError("No windows for requested duration/tasks; inspect preparation audits")
     if data.dataset.nunique() > 1 and data.label_source.nunique() > 1 and not config.get("allow_condition_transfer"):
         raise ValueError("Different target meanings require explicit allow_condition_transfer=true")
-    prefixes = {"eeg": ("eeg_",), "ppg": ("ppg_",),
+    prefixes = {"eeg": ("eeg_",), "ppg": ("ppg_",), "spo2": ("spo2_",),
                 "dual_ppg": ("ppg_", "red_"), "eeg_ppg": ("eeg_", "ppg_", "red_"),
                 "imu": ("imu_",), "ppg_imu": ("ppg_", "red_", "imu_")}
     modality = config.get("modality", "eeg")
@@ -326,7 +326,12 @@ def legacy_experiment(config_path):
                                   for schema in definitions}) != 1:
         raise ValueError("Do not mix resting-calibrated and uncalibrated inputs")
     shared = set.intersection(*(set(schema["features"]) for schema in definitions))
-    columns = sorted(name for name in shared if name.startswith(prefixes[modality]))
+    # Dual-wavelength models can also use the joint estimate. Keep older
+    # tables and single-wavelength transfers eligible without SpO2.
+    included = prefixes[modality]
+    if "red_" in included and "ppg_" in included:
+        included += ("spo2_",)
+    columns = sorted(name for name in shared if name.startswith(included))
     if config.get("features"):
         columns = config["features"]
         if set(columns) - shared:

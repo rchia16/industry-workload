@@ -21,6 +21,7 @@ on each sensor and task.
 | EEG regions | Mean PSD for all electrodes, frontal names starting F/AF, and posterior names starting P/O/TP. Relative power divides by summed four-band power. Also theta/alpha, peak frequency in [8,13) Hz and Shannon entropy of normalised [1,30) Hz bins in nats. Regions vary with montage. |
 | ECG | Peaks of the absolute 5–25 Hz filtered signal with prominence two SD and 400 ms spacing. Report bpm and mean RR in ms. This is an exploratory detector. Inspect interval coverage before interpretation. |
 | PPG and red PPG | Filter and resample as below. Estimate polarity per window using the derivative tails. Use 400 ms minimum peak spacing and 0.25 SD prominence. Report bpm, mean pulse interval, median half-prominence width in seconds and reference pulse detector mean rise time in seconds and amplitude in input units. |
+| HAL SpO₂ | Estimate `spo2_percent` from synchronous, positive raw red and IR counts. See the [estimator and limitations](#hal-spo₂-estimate). |
 | ECG and pulse intervals | Apply the shared interval gates below. At 60 s or longer add RMSSD and SDNN in ms and percentage of adjacent accepted intervals differing by over 50 ms. Never bridge rejected beats. ECG HRV and pulse-derived PRV have separate columns. |
 | Pulse waveform entropy | From 10 s, downsample to 16 Hz and standardise each waveform. Compute sample and approximate entropy with dimensions 2/3 and radius 0.2, mean sample entropy over scales 1–3, nearest-neighbour differential entropy, extrema timing entropy and discrete entropy rate. See `preprocessing/ppg_entropy.py`. |
 | Pupil | Use shared event anchors and the closest anchor for clock conversion. For each eye require at least 60 valid samples per second of window duration spanning 80% of the window, positive 3D diameter, confidence >0.6 and no blink. Average per-eye means, SDs (mm) and linear slopes (mm/s). Group blink flags separated by at most 100 ms and report events/min. |
@@ -111,6 +112,31 @@ is fit from scratch on the source plus the requested labelled calibration
 windows. Each labelled budget is measured in physical seconds per person
 and class. The largest budget fixes the common test set. Time spent
 collecting the separate baseline must also be counted for deployment.
+
+## HAL SpO₂ estimate
+
+Both preparation paths use the same adaptation of the
+[MAXREFDES117 algorithm](https://github.com/sparkfun/SparkFun_MAX3010x_Sensor_Library/blob/master/src/spo2_algorithm.cpp).
+Within each window, smooth inverted IR over 160 ms and locate valleys with
+at least 400 ms separation and 0.25 SD prominence. Refine each location to
+the minimum raw IR count within that smoothing interval. For each pair of
+valleys 0.4–2 s apart, find each wavelength's maximum count (DC) and subtract
+the line between its endpoint counts at the peak time to obtain AC.
+
+Use positive amplitudes and ratios `R = (AC_red/DC_red) / (AC_ir/DC_ir)`
+strictly between 0.02 and 1.84. Apply `-45.060 R² + 30.354 R + 94.845` to
+the median of at least two valid ratios and clip to 0–100%. Invalid windows
+have a missing estimate. The two-ratio minimum and pulse detection settings
+are engineering choices. The independent pulse interval gates apply to
+timing features. Motion and poor optical contact can affect the estimate.
+
+The window CLI uses the same reserved rest rows and fold-specific
+personalization as other features. Shared offline preparation optionally
+subtracts the participant's estimate from the same 60 s rest used for pulse
+rate. An unavailable rest estimate leaves only the change missing. Neither
+procedure fits the polynomial. The [manufacturer's calibration guidance](https://www.analog.com/en/resources/technical-articles/guidelines-for-spo2-measurement--maxim-integrated.html)
+requires paired reference measurements to determine device coefficients.
+HAL estimates here remain exploratory and have no clinical validation.
 
 ## Shared offline version
 

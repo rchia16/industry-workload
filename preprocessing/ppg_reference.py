@@ -5,7 +5,7 @@ from __future__ import annotations
 from fractions import Fraction
 
 import numpy as np
-from scipy.signal import butter, resample_poly, sosfilt_zi, sosfiltfilt
+from scipy.signal import butter, find_peaks, resample_poly, sosfilt_zi, sosfiltfilt
 
 
 VERSION = "ppg_stream_v1"
@@ -46,7 +46,7 @@ def polarity(windows):
 
 
 def pulse_features(filtered, sign=1):
-    """Six explicitly defined features; the MATLAB implementation is identical.
+    """Explicitly defined features; the MATLAB implementation is identical.
 
     A light three-sample smoother locates candidate peaks. Candidates need a
     preceding rise of 0.25 window SD; strongest-first suppression imposes a
@@ -89,7 +89,57 @@ def pulse_features(filtered, sign=1):
     if amplitudes:
         values[4] = np.mean(crests)
         values[5] = np.mean(amplitudes)
+
     return values
+
+
+def calculate_spo2(raw: np.ndarray, fs: float = FS) -> float:
+    """Exploratory MAXREFDES117-style estimate from raw [red, IR] counts.
+
+    Keep the optical DC offsets intact. The fixed polynomial has no HAL-specific
+    oximeter calibration. Return NaN for windows without usable pulse ratios.
+    """
+    raw = np.asarray(raw, dtype=float)
+    if raw.ndim != 2 or raw.shape[1] != 2:
+        raise ValueError("SpO2 requires paired red and IR samples")
+    if not np.isfinite(fs) or fs <= 10:
+        raise ValueError("SpO2 requires a sampling rate above 10 Hz")
+    if len(raw) < 4 or not np.isfinite(raw).all() or np.any(raw <= 0):
+        return np.nan
+
+    # Scale the four-sample (25 Hz) moving average to the acquisition rate.
+    # A valid convolution index is the start of the kernel in the raw signal.
+    ir = raw[:, 1]
+    width = round(0.16 * fs)
+    if len(ir) < width:
+        return np.nan
+    smooth = np.convolve(ir.mean() - ir, np.ones(width) / width, mode="valid")
+    candidates = find_peaks(smooth, distance=0.4 * fs, prominence=0.25 * smooth.std())[0]
+    valleys = [i + np.argmin(ir[i:i + width]) for i in candidates]
+
+    ratios = []
+    for left, right in zip(valleys, valleys[1:]):
+        span = right - left
+        if not 0.4 * fs <= span <= 2 * fs:
+            continue
+        beat = raw[left:right + 1]
+        # Each wavelength can peak at a different time between the IR valleys.
+        peak = np.argmax(beat, axis=0)
+        dc = beat[peak, [0, 1]]
+        baseline = beat[0] + (beat[-1] - beat[0]) * (peak / span)
+        ac = dc - baseline
+        if np.any(ac <= 0):
+            continue
+        red_ratio, ir_ratio = ac / dc
+        ratio = red_ratio / ir_ratio
+        if 0.02 < ratio < 1.84:
+            ratios.append(ratio)
+
+    if len(ratios) < 2:
+        return np.nan
+    ratio = np.median(ratios)
+    spo2 = -45.060 * ratio**2 + 30.354 * ratio + 94.845
+    return float(np.clip(spo2, 0, 100))
 
 
 def calibrate(values, fs):

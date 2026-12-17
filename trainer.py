@@ -178,7 +178,7 @@ def fit_classifier(data, columns, config):
     for _, train, valid in folds:
         training = balance_subject_classes(data.iloc[train], seed, 2)
         validation = data.iloc[valid]
-        preprocessing = fit_handcrafted_preprocessing(training, columns)
+        preprocessing = training_features(training, columns)
         prepared.append((training, validation, preprocessing))
     sizes = [len(columns)] if config.get("quick", False) else sorted(set((min(5, len(columns)), len(columns))))
     for k in sizes:
@@ -209,10 +209,12 @@ def fit_classifier(data, columns, config):
         calibrator = LogisticRegression(max_iter=2000, random_state=seed).fit(
             np.asarray(margins).reshape(-1, 1), labels)
     training = balance_subject_classes(data, seed, 2)
-    preprocessing = fit_handcrafted_preprocessing(training, columns)
+    preprocessing = training_features(training, columns)
+    selected = [preprocessing["columns"][i] for i in preprocessing["ranking"][:best["k"]]]
     model = ds003838_classifier(family, best["parameters"], seed, config.get("n_jobs", 1), 2)
-    model.fit(transform_handcrafted(training, preprocessing, best["k"]), training.label)
-    return {"classifier": model, "preprocessing": preprocessing, "k": best["k"],
+    model.fit(transform_handcrafted(training, preprocessing, len(selected)), training.label)
+    return {"classifier": model, "preprocessing": preprocessing, "k": len(selected),
+            "selected_features": selected,
             "calibrator": calibrator, "selection": best, "candidates": candidates,
             "inner_folds": [{"name": name, "train_samples": data.iloc[a].sample_id.tolist(),
                              "validation_samples": data.iloc[b].sample_id.tolist()}

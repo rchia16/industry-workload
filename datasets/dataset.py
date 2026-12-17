@@ -46,7 +46,7 @@ def load_table(path):
 def save_table(data, path, feature_version, parameters):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    features = [name for name in data if name.startswith(("eeg_", "ppg_", "red_", "imu_"))
+    features = [name for name in data if name.startswith(("eeg_", "ppg_", "red_", "spo2_", "imu_"))
                 and name not in SIGNAL_COLUMNS]
     validate_table(data, features)
     data.to_csv(path, index=False)

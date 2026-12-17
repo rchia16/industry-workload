@@ -9,7 +9,7 @@ SENSORS = {
     "ds003838": ("eeg", "ecg", "ppg", "pupil", "gaze"),
     "cog": ("eeg", "ecg"),
     "universe": ("eeg", "ppg", "eda", "temp", "hr", "acc", "gyro", "wrist"),
-    "hal": ("eeg", "eog", "ppg", "red", "acc", "gyro", "quat"),
+    "hal": ("eeg", "eog", "ppg", "red", "spo2", "acc", "gyro", "quat"),
 }
 MUSE = {"eeg", "acc", "gyro"}
 
@@ -91,6 +91,7 @@ def hal_streams(path, sensors, rest, audit):
         "eog": "eeg",
         "ppg": "ppg",
         "red": "ppg",
+        "spo2": "ppg",
         "acc": "accelerometer",
         "gyro": "gyroscope",
         "quat": "quaternion",
@@ -104,6 +105,9 @@ def hal_streams(path, sensors, rest, audit):
         labels = item["channels"]
         if name == "eeg":
             picks = [i for i, c in enumerate(labels) if c.upper() != "EOG"]
+        elif name == "spo2":
+            # Keep both raw wavelengths on the same XDF clock.
+            picks = [labels.index("red"), labels.index("ir")]
         elif name in ("eog", "ppg", "red"):
             wanted = {"eog": "eog", "ppg": "ir", "red": "red"}[name]
             picks = [i for i, c in enumerate(labels) if c.lower() == wanted]

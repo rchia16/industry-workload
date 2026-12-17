@@ -6,6 +6,7 @@ import sys
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from datasets.dataset import save_table
 from examples.make_synthetic import make_table
@@ -48,9 +49,49 @@ def test_relocated_training_export_and_replay(tmp_path):
 
 def test_metadata_cannot_be_selected_as_feature(tmp_path):
     from datasets.dataset import validate_table
-    import pytest
     with pytest.raises(ValueError, match="Metadata"):
         validate_table(make_table(), ["label"])
+
+
+@pytest.mark.parametrize("modality", ["ppg", "spo2", "dual_ppg", "eeg_ppg", "ppg_imu"])
+def test_legacy_hal_spo2_selection_and_replay(tmp_path, monkeypatch, modality):
+    import joblib
+
+    from datasets.dataset import read_experiment
+    from main import legacy_experiment
+    from predict import main as predict
+
+    frame = make_table()
+    frame["dataset"] = "hal"
+    frame["red_rate_bpm"] = frame.ppg_rate_bpm
+    frame["imu_motion"] = frame.start
+    frame["spo2_percent"] = 97 - frame.label + frame.start * 0.001
+    frame["spo2_baseline_change_pp"] = frame.spo2_percent - 98
+    path = tmp_path / "prepared.csv"
+    save_table(frame, path, "shared_offline_v1", {"calibration": "rest"})
+    _, schema = read_experiment(path)
+    spo2 = {"spo2_percent", "spo2_baseline_change_pp"}
+    assert {c for c, family in schema["families"].items() if family == "spo2"} == spo2
+
+    config = tmp_path / "config.json"
+    output = tmp_path / modality
+    config.write_text(json.dumps(dict(inputs=[str(path)], output_dir=str(output),
+                                      modality=modality, duration=60, quick=True, max_folds=1)))
+    legacy_experiment(config)
+    model = next(output.glob("folds/*/model.joblib"))
+    fitted = joblib.load(model)["fitted"]
+    selected = set(fitted["selected_features"])
+    assert selected & spo2 == (set() if modality == "ppg" else spo2)
+    if modality == "spo2":
+        assert selected == spo2
+
+    replay = tmp_path / "replay.csv"
+    monkeypatch.setattr(sys, "argv", ["predict.py", "--model", str(model), "--input", str(path),
+                                     "--output", str(replay)])
+    predict()
+    expected = pd.read_csv(output / "predictions.csv").set_index("sample_id")
+    actual = pd.read_csv(replay).set_index("sample_id").loc[expected.index]
+    np.testing.assert_allclose(actual.probability, expected.probability, rtol=1e-12)
 
 
 def test_historical_cog_training_and_replay(tmp_path):

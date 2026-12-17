@@ -8,7 +8,7 @@ import numpy as np
 from scipy.integrate import trapezoid
 from scipy.signal import find_peaks, welch
 
-from preprocessing.ppg_reference import FS, filtered_window
+from preprocessing.ppg_reference import FS, calculate_spo2, filtered_window
 
 VERSION = "shared_offline_v1"
 BANDS = {"delta": (1, 4), "theta": (4, 8), "alpha": (8, 13), "beta": (13, 30)}
@@ -135,7 +135,8 @@ def cardiac_features(x, fs, duration, sensor):
 
     if sensor == "ecg":
         filtered = sosfiltfilt(butter(3, (5, 25), fs=fs, btype="bandpass", output="sos"), x)
-        peaks = find_peaks(abs(filtered), distance=0.4 * fs, prominence=2 * filtered.std())[0]
+        peaks = find_peaks(abs(filtered), distance=0.4 * fs,
+                           prominence=2 * filtered.std())[0]
         result = interval_features(peaks / fs, duration)
     else:
         filtered = filtered_window(x, fs)
@@ -159,6 +160,13 @@ def sensor_features(sensor, values, fs, duration, channels, representations=("st
     """A bounded window of [samples, channels] in source units (EEG in volts)."""
     if not np.isfinite(values).all():
         raise ValueError("Nonfinite samples")
+    if sensor == "spo2":
+        if list(channels) != ["red", "ir"]:
+            raise ValueError("SpO2 requires red and IR channels in that order")
+        estimate = calculate_spo2(values, fs)
+        if not np.isfinite(estimate):
+            raise ValueError("Insufficient valid red/IR pulse ratios for SpO2")
+        return {"spo2_percent": estimate}
     x = values[:, 0]
     if sensor == "eeg":
         return scalp_features(values, fs, channels, representations)

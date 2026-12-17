@@ -1,11 +1,11 @@
 {
   "inputs": [
-    "data/hal/features.csv"
+    "/data/raqchia/datasets/preprocessed/hal/features.csv"
   ],
-  "output_dir": "results/hal_60s",
+  "output_dir": "/projects/BLVMob/industry-workload/results/hal_60s",
   "duration": 60,
   "modality": "eeg_ppg",
-  "protocol": "subject",
+  "protocol": "subject-calibration",
   "model": "logistic_regression",
   "inner_folds": 3,
   "seed": 42

@@ -1,4 +1,8 @@
-"""Prepare continuous EEG/PPG windows and a quality/feasibility audit."""
+"""
+Prepare continuous EEG/PPG windows and a quality/feasibility audit.
+
+HAL_ROOT = /data/raqchia/datasets/raw/hal-mwl
+"""
 
 import argparse
 import hashlib
@@ -19,6 +23,8 @@ from preprocessing.windows import window_starts, valid_eeg_slice, continuous_run
 
 
 COG_DUPLICATES = {f"sub-{i:02d}" for i in (*range(18, 25), 27)}
+
+DEFAULT_PPG_FS = 64
 
 
 def clean_cached(raw, source, args, suffix=""):
@@ -76,7 +82,7 @@ def add_windows(raw, record, args, audit, ppg=None, baseline=None):
         raise ValueError("Requested EEG channels missing")
     end = cleaned.n_times / cleaned.info["sfreq"]
     if ppg is not None:
-        end = min(end, len(ppg) / 64)
+        end = min(end, len(ppg) / DEFAULT_PPG_FS)
     for duration in args.durations:
         accepted_before = len(rows)
         starts = window_starts(0, end, duration, duration * .25)
@@ -87,8 +93,14 @@ def add_windows(raw, record, args, audit, ppg=None, baseline=None):
                 values = valid_eeg_slice(cleaned, start, duration, channels)
                 features = eeg_features(values, cleaned.info["sfreq"], channels)
                 if ppg is not None:
-                    p = ppg_features(ppg[round(start * 64):round((start + duration) * 64)],
-                                     64, duration, sign=baseline[1], extended=args.extended_prv)
+                    ppg_window = ppg[
+                        round(start*DEFAULT_PPG_FS):round((start+duration)*DEFAULT_PPG_FS)
+                    ]
+                    p = ppg_features(ppg_window,
+                                     DEFAULT_PPG_FS, duration,
+                                     sign=baseline[1],
+                                     extended=args.extended_prv)
+
                     features.update({f"ppg_{key}": value for key, value in p.items()})
                     if args.calibration == "rest":
                         features["ppg_rate_baseline_change_bpm"] = p["rate_bpm"] - baseline[0][0]
@@ -143,10 +155,13 @@ def prepare_public(args, audit):
         for segment in segments if args.calibration == "rest" else []:
             if segment.context in ("Lab1", "Lab2") and segment.condition == "rest":
                 values = read_unive_bvp(segment)
-                if len(values) >= 60 * 64:
+                if len(values) >= 60 * DEFAULT_PPG_FS:
                     try:
-                        baseline, sign = calibrate(values[:60 * 64], 64)
-                        baseline[0] = ppg_features(values[:60 * 64], 64, 60, sign)["rate_bpm"]
+                        baseline, sign = calibrate(
+                            values[:60 * DEFAULT_PPG_FS], DEFAULT_PPG_FS)
+                        baseline[0] = ppg_features(
+                            values[:60 * DEFAULT_PPG_FS], DEFAULT_PPG_FS, 60, sign
+                        )["rate_bpm"]
                         baselines[(segment.subject, segment.context)] = (baseline, sign)
                     except ValueError as error:
                         audit.append({"source": segment.member, "status": "invalid_baseline", "reason": str(error)})
@@ -187,41 +202,45 @@ def prepare_public(args, audit):
 def prepare_hal(args, audit):
     from datasets.hal import recordings, read_streams, eeg_raw
     from preprocessing.motion import bounded_samples, imu_features, normalize_imu, IMU_FEATURES
-    from preprocessing.ppg_reference import calibrate
+    from preprocessing.ppg_reference import calibrate, calculate_spo2
     rows, references = [], {}
+    use_rest = getattr(args, "calibration", "rest") == "rest"
     candidates = recordings(args.input, args.subjects)
     if getattr(args, "max_recordings", None):
         from itertools import islice
         candidates = islice(candidates, args.max_recordings)
     for subject, task, condition, source, rest in candidates:
         try:
-            if subject not in references:
-                if getattr(args, "calibration", "rest") == "none":
-                    references[subject] = {
-                        name: (np.full(6, np.nan), args.ppg_sign) for name in ("red", "ir")
-                    }
+            if subject not in references and not use_rest:
+                references[subject] = {
+                    name: (np.full(6, np.nan), args.ppg_sign) for name in ("red", "ir")
+                }
             if subject not in references:
                 streams, _ = read_streams(rest, baseline=True, motion=args.motion)
-                p = streams["ppg"]
+                rest_ppg = streams["ppg"]
+                rest_fs = rest_ppg["fs"]
+                times = rest_ppg["times"]
                 reference = None
-                for a, b in continuous_runs(p["times"], p["fs"]):
-                    for start in window_starts(p["times"][a], p["times"][b-1] + 1/p["fs"], 60, 5):
+                for a, b in continuous_runs(times, rest_fs):
+                    for start in window_starts(times[a], times[b-1] + 1/rest_fs, 60, 5):
                         try:
-                            samples = bounded_samples(p, start, 60)
-                            ref = {"red": calibrate(samples[:, 0], p["fs"]),
-                                   "ir": calibrate(samples[:, 1], p["fs"])}
+                            samples = bounded_samples(rest_ppg, start, 60)
+                            ref = {"red": calibrate(samples[:, 0], rest_fs),
+                                   "ir": calibrate(samples[:, 1], rest_fs)}
                             for index, name in enumerate(("red", "ir")):
                                 ref[name][0][0] = ppg_features(
-                                    samples[:, index], p["fs"], 60, ref[name][1])["rate_bpm"]
+                                    samples[:, index], rest_fs, 60, ref[name][1])["rate_bpm"]
                             if args.motion:
                                 acc = bounded_samples(streams["accelerometer"], start, 60)
                                 gyro = bounded_samples(streams["gyroscope"], start, 60)
                                 ref["gyro_bias"] = gyro.mean(axis=0)
                                 ref["imu"] = imu_features(acc, streams["accelerometer"]["fs"],
                                                           gyro, streams["gyroscope"]["fs"], ref["gyro_bias"])
+                            ref["spo2"] = calculate_spo2(samples, rest_fs)
                             reference = ref
                             audit.append({"subject": subject, "source": str(rest),
-                                          "status": "baseline_ok", "start": float(start), "duration": 60})
+                                          "status": "baseline_ok", "start": float(start), "duration": 60,
+                                          "spo2_percent": ref["spo2"] if np.isfinite(ref["spo2"]) else None})
                             break
                         except ValueError:
                             continue
@@ -232,6 +251,7 @@ def prepare_hal(args, audit):
                 references[subject] = reference
             reference = references[subject]
             streams, bounds = read_streams(source, motion=args.motion)
+            ppg_fs = streams["ppg"]["fs"]
             for first, last in continuous_runs(streams["eeg"]["times"], streams["eeg"]["fs"]):
                 raw, origin = eeg_raw(streams["eeg"], first, last)
                 cleaned, qc = clean_cached(raw, source, args, f"{first}:{last}")
@@ -251,11 +271,18 @@ def prepare_hal(args, audit):
                                 ppg = bounded_samples(streams["ppg"], start, duration)
                                 for channel, prefix in ((0, "red_"), (1, "ppg_")):
                                     name = "red" if channel == 0 else "ir"
-                                    p = ppg_features(ppg[:, channel], streams["ppg"]["fs"], duration,
+                                    p = ppg_features(ppg[:, channel], ppg_fs, duration,
                                                      reference[name][1], args.extended_prv)
                                     features.update({prefix + key: value for key, value in p.items()})
-                                    if getattr(args, "calibration", "rest") == "rest":
+                                    if use_rest:
                                         features[prefix + "rate_baseline_change_bpm"] = p["rate_bpm"] - reference[name][0][0]
+                                spo2 = calculate_spo2(ppg, ppg_fs)
+                                features["spo2_percent"] = spo2
+                                if use_rest:
+                                    features["spo2_baseline_change_pp"] = spo2 - reference["spo2"]
+                                if not np.isfinite(spo2):
+                                    audit.append({"source": str(source), "duration": duration,
+                                                  "start": float(start), "status": "spo2_unavailable"})
                                 if args.motion:
                                     a, g = streams["accelerometer"], streams["gyroscope"]
                                     motion = imu_features(bounded_samples(a, start, duration), a["fs"],

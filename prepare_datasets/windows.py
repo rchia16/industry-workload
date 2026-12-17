@@ -123,6 +123,8 @@ def prepare(args):
     available = SENSORS[args.dataset]
     if args.sensors == ["all"]:
         args.sensors = list(available)
+    elif args.dataset == "hal" and {"red", "ppg"} <= set(args.sensors) and "spo2" not in args.sensors:
+        args.sensors = [*args.sensors, "spo2"]
     args.representations = components(args.representations)
     comparison = bool(set(args.representations) - {"standard"})
     if comparison and "eeg" not in args.sensors:

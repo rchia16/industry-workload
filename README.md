@@ -65,7 +65,7 @@ python main.py inspect --data data/hal
 | `ds003838` with downloaded BIDS payloads in `sub-*` | `memory` spans 5 / 13, continuous same-condition runs including recall | Eyes closed | `eeg ecg ppg pupil gaze` |
 | `universe` with the original `UNIVERSE_*.zip` files | Lab easy / hard in `arithmetic n-back stroop sudoku` | Relaxation video | Muse `eeg acc gyro`, E4 wrist `ppg eda temp hr wrist` |
 | `cog` with extracted `sub-*/ses-S*/eeg` files | `n-back` 0 / 2 and `matb` easy / difficult | Beginning and end eyes open, or `--rest closed` | `eeg ecg` |
-| `hal` with local participant XDF folders `P01`, etc. | `n_back spatial_n_back` levels 0 / 2 | Participant baseline | `eeg eog ppg red acc gyro quat` |
+| `hal` with local participant XDF folders `P01`, etc. | `n_back spatial_n_back` levels 0 / 2 | Participant baseline | `eeg eog ppg red spo2 acc gyro quat` |
 
 HAL requires separately authorised local access. Pilots and backups are excluded.
 COG retains the historical duplicate-ID exclusions. UNIVERSE uses controlled
@@ -74,6 +74,12 @@ Muse and E4 do not share a verified clock. Combining them requires the explicit
 task-relative assumption shown above. HAL uses synchronized XDF timestamps.
 EOG is present only on some HAL systems. HAL `ppg` selects infrared and `red`
 selects the second wavelength. Device HR is a derived signal.
+
+HAL preparation computes `spo2_percent` from both raw wavelengths with
+`--sensors all`, `--sensors ppg red` or `--sensors spo2`. Re-prepare older
+tables in a fresh directory. The filtered pulse features lack the DC levels
+needed to reconstruct the estimate. Treat SpO₂ as an exploratory feature.
+The fixed coefficients have no HAL-specific oximeter calibration.
 
 Default windows are 20 s with a quarter-window stride. Set `--stride 20` for
 non-overlapping 20 s windows. Use `--tasks` to select task families. Rest is
@@ -202,7 +208,18 @@ python main.py run --data data/universe --protocol task-calibration \
 python main.py explore --data data/cog --modalities eeg ecg eeg+ecg \
     --analysis ranking univariate ablation top-k --top-k 5 10 20 \
     --model logistic --output results/features
+
+python main.py explore --data data/hal --modalities ppg+red+spo2 \
+    --personalization none blc --baseline-seconds 60 \
+    --analysis ranking univariate ablation top-k --top-k 5 10 \
+    --output results/hal_spo2
 ```
+
+For HAL, `ppg+red` keeps the two single-channel feature sets. Add `+spo2`
+to include the joint estimate, or use `--modalities spo2` alone. Check
+`feature_rankings.csv` for `spo2_percent` and `summary.csv` for
+`only-spo2_percent` and `without-spo2`. Ablation removes the whole `spo2`
+family, including any rest statistics added by `blaug`.
 
 Use `--features` with exact names or families printed by `inspect`.
 Exploration includes a full-feature control, training-only participant-centred
@@ -357,7 +374,13 @@ Models: `logistic_regression` (default), `lda`, `svm`, `xgboost`, `naive_bayes`,
 `knn`, `eegnet`. SVM probability calibration uses group-held-out margins.
 `quick` and `max_folds` are partial-run settings.
 
-Modalities: `eeg`, `ppg` (IR for HAL), `dual_ppg`, `eeg_ppg`, `imu`, `ppg_imu`.
+Legacy modalities include `eeg`, `ppg` (IR for HAL), `spo2`, `dual_ppg`,
+`eeg_ppg`, `imu` and `ppg_imu`. The three dual-wavelength configurations
+(`dual_ppg`, `eeg_ppg`, `ppg_imu`) include shared SpO₂ columns as candidates.
+HAL adds `spo2_percent` in both calibration modes and
+`spo2_baseline_change_pp` (task minus the measured 60 s rest in percentage
+points) with `--calibration rest`. The saved model's `fitted.selected_features`
+lists the columns used after fold-specific ranking and selection.
 Paired preparation uses matched accepted windows. Compare ablations using the
 same prepared table and folds.
 
