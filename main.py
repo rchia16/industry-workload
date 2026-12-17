@@ -3,25 +3,206 @@
 import argparse
 import hashlib
 import json
+from importlib.metadata import version
 from pathlib import Path
 
 import joblib
 import pandas as pd
-from importlib.metadata import version
 
 from datasets.dataset import load_table
 from datasets.splits import make_folds
 from evaluator import predict_ds003838_probabilities, smooth_probabilities
 from reporting import write_report
-from trainer import fit_classifier, train_cog_specialists, make_classical_models
+from trainer import fit_classifier, make_classical_models, train_cog_specialists
 from utils import safe_name, set_seed
 
 
+def parse_args():
+    import sys
+
+    from datasets.recordings import SENSORS
+    from preprocessing.personalization import METHODS
+    from preprocessing.representations import REPRESENTATIONS
+    from trainer import MODEL_NAMES
+
+    parser = argparse.ArgumentParser(description="Prepare and compare mental workload experiments.")
+    parser.add_argument("--config", type=Path, help="Existing JSON experiment (legacy interface)")
+    commands = parser.add_subparsers(dest="command")
+    prep = commands.add_parser("prepare", help="Extract local window features")
+    prep.add_argument("--dataset", choices=SENSORS, required=True)
+    prep.add_argument("--input", type=Path, required=True)
+    prep.add_argument("--output", type=Path, required=True)
+    prep.add_argument("--window", type=float, help="Window length in seconds (default 20)")
+    prep.add_argument(
+        "--eeg-comparison",
+        action="store_true",
+        help="Default to EEG Fourier + wavelet, 4 s windows and 2 s stride",
+    )
+    prep.add_argument("--representations", nargs="+", choices=REPRESENTATIONS)
+    prep.add_argument("--stride", type=float, help="Seconds, default a quarter window")
+    prep.add_argument("--sensors", nargs="+", help="Sensor names or all (default)")
+    prep.add_argument("--rest", choices=["open", "closed"], default="open", help="COG eye condition")
+    prep.add_argument("--unive-pairing", choices=["none", "task-relative"], default="none")
+    commands.add_parser("inspect", help="List coverage and feasible experiments")
+    for command in ("run", "explore"):
+        p = commands.add_parser(command, help="Compare models" if command == "run" else "Explore features")
+        p.add_argument("--config", type=Path, help="JSON defaults, command-line flags take precedence")
+        p.add_argument("--output", type=Path)
+        p.add_argument("--target", nargs="+", choices=["low-high", "rest-high"], default=["low-high"])
+        p.add_argument(
+            "--protocol",
+            choices=[
+                "cross-subject",
+                "cross-task",
+                "cross-task-subject",
+                "subject-calibration",
+                "task-calibration",
+            ],
+            default="cross-subject",
+        )
+        p.add_argument(
+            "--adaptation", nargs="+", choices=["pooled", "individual"], default=["pooled", "individual"]
+        )
+        p.add_argument("--calibration-seconds", type=float, nargs="+", default=[20.0])
+        p.add_argument("--modalities", nargs="+", default=["eeg"], help="eeg ppg eeg+ppg etc.")
+        p.add_argument(
+            "--representations",
+            nargs="+",
+            choices=REPRESENTATIONS,
+            help="Compare EEG feature sets on matched windows",
+        )
+        p.add_argument(
+            "--personalization",
+            nargs="+",
+            choices=METHODS,
+            default=["none"],
+            help="personal uses all target data and is retrospective only",
+        )
+        p.add_argument(
+            "--baseline-seconds",
+            type=float,
+            default=30,
+            help="Initial rest time reserved per person and side",
+        )
+        p.add_argument("--features", nargs="+", help="Exact feature names or feature families")
+        p.add_argument(
+            "--models",
+            "--model",
+            nargs="+",
+            default=["logistic"],
+            help="Choose all or " + ", ".join(MODEL_NAMES),
+        )
+        p.add_argument("--seed", type=int, default=42)
+        p.add_argument("--max-folds", type=int)
+        p.add_argument("--jobs", type=int, default=1)
+        p.add_argument("--tune", action="store_true", help="Three-fold training-participant tuning")
+        if command == "explore":
+            p.add_argument(
+                "--analysis",
+                choices=["univariate", "ablation", "ranking", "top-k"],
+                nargs="+",
+                default=["ranking"],
+            )
+            p.add_argument("--top-k", type=int, nargs="+", default=[5, 10, 20])
+    for name, p in commands.choices.items():
+        p.add_argument("--subjects", nargs="+")
+        p.add_argument("--tasks", nargs="+", help="Limit task families (rest retained)")
+        if name != "prepare":
+            p.add_argument("--data", type=Path, help="Prepared directory or CSV with companion JSON")
+            p.add_argument("--window", type=float, help="Window length for a multi-duration table")
+        if name != "inspect":
+            p.add_argument("--dry-run", action="store_true")
+    argv = sys.argv[1:]
+    argv = [item for arg in argv for item in (arg.split("=", 1) if arg.startswith("--config=") else [arg])]
+    if argv and argv[0] in ("run", "explore") and "--config" in argv:
+        position = argv.index("--config")
+        if position + 1 >= len(argv):
+            parser.error("--config requires a file")
+        defaults = json.loads(Path(argv[position + 1]).read_text())
+        if not isinstance(defaults, dict):
+            parser.error("Config must be a JSON object")
+        flags = []
+        for key, value in defaults.items():
+            if (
+                key
+                in (
+                    "command",
+                    "config",
+                    "dataset",
+                    "feature_version",
+                    "input_sha256",
+                    "schema_sha256",
+                    "packages",
+                    "unive_pairing",
+                    "partial_run",
+                )
+                or value is None
+                or value is False
+            ):
+                continue
+            flags.append("--" + key.replace("_", "-"))
+            if value is not True:
+                flags.extend(map(str, value if isinstance(value, list) else [value]))
+        argv = [argv[0], *flags, *argv[1:]]
+    args = parser.parse_args(argv)
+    if not args.command:
+        if not args.config:
+            parser.print_help()
+            parser.exit()
+    elif args.command == "prepare":
+        args.representations = args.representations or (
+            ["fourier", "wavelet"] if args.eeg_comparison else ["standard"]
+        )
+        args.sensors = args.sensors or (["eeg"] if args.eeg_comparison else ["all"])
+        if args.window is None:
+            args.window = 4 if args.eeg_comparison else 20
+        if args.stride is None:
+            args.stride = args.window / (2 if args.eeg_comparison else 4)
+    elif not args.data:
+        parser.error("--data is required")
+    elif args.command != "inspect" and not args.output and not args.dry_run:
+        parser.error("--output is required")
+    return args
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", required=True, type=Path)
-    args = parser.parse_args()
-    config_path = args.config.expanduser().resolve()
+    from threadpoolctl import threadpool_limits
+
+    from datasets.dataset import read_experiment
+
+    args = parse_args()
+    if not args.command:
+        return legacy_experiment(args.config)
+    with threadpool_limits(limits=1):
+        if args.command == "prepare":
+            from prepare_datasets.windows import prepare
+
+            return prepare(args)
+        data, schema = read_experiment(args.data)
+        if args.subjects:
+            data = data[
+                data.subject.str.split(":").str[-1].isin(args.subjects) | data.subject.isin(args.subjects)
+            ]
+        if args.tasks:
+            missing = set(args.tasks) - set(data.task)
+            if missing:
+                raise ValueError(f"Unknown tasks: {sorted(missing)}. Use inspect to list tasks.")
+            data = data[data.task.isin(args.tasks) | data.level.eq("rest")]
+        if args.window is not None:
+            data = data[data.duration.eq(args.window)]
+        if data.empty:
+            raise ValueError("No windows for this selection")
+        if args.command == "inspect":
+            from datasets.dataset import inspect_table
+
+            return inspect_table(data, schema)
+        from experiments import run_experiment
+
+        run_experiment(data, schema, args)
+
+
+def legacy_experiment(config_path):
+    config_path = config_path.expanduser().resolve()
     config = json.loads(config_path.read_text())
     if config.get("max_folds") is not None and config["max_folds"] < 1:
         raise ValueError("max_folds must be positive")
@@ -212,4 +393,10 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ModuleNotFoundError as error:
+        raise SystemExit(f"Missing {error.name}. Install requirements-raw.txt for preparation "
+                         "or requirements.txt for legacy experiments.") from error
+    except (ValueError, FileNotFoundError, FileExistsError) as error:
+        raise SystemExit(str(error)) from error

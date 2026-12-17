@@ -1,11 +1,11 @@
 from __future__ import annotations
+
 from pathlib import Path
 from typing import Any
+
+import mne
 import numpy as np
 import pandas as pd
-import mne
-import matio
-
 
 COG_RECORDINGS = (
     ("zeroBACK.set", "n-back", "0-back", 0, "0-Back.mat"),
@@ -124,6 +124,7 @@ def load_mat(fname):
     structured arrays become dictionaries, scalar arrays become Python
     scalars, and trial vectors/numeric matrices remain NumPy arrays.
     """
+    import matio
     path = Path(fname).expanduser()
     if path.suffix.lower() != ".mat":
         raise ValueError(f"Expected a MATLAB .mat file, got: {path}")
@@ -245,7 +246,11 @@ def load_cog_dset(m_dir, preload: bool = False) -> pd.DataFrame:
 
 def load_epoch_windows(manifest_path, cache_dir, dataset="cog"):
     """Original 70 band-major COG/STEW features, including all COG recordings."""
-    from preprocessing.epoch_features import _extract_recording_cache, _cache_paths, STEW_EEG_CHANNELS
+    from preprocessing.epoch_features import (
+        STEW_EEG_CHANNELS,
+        _cache_paths,
+        _extract_recording_cache,
+    )
     manifest_path, cache_dir = Path(manifest_path), Path(cache_dir)
     manifest = pd.read_pickle(manifest_path) if manifest_path.suffix == ".pkl" else pd.read_csv(manifest_path)
     excluded = {f"sub-{i:02d}" for i in (*range(18, 25), 27)}

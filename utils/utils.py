@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import random
 import re
+from typing import TYPE_CHECKING
 
 import numpy as np
-import torch
+
+if TYPE_CHECKING:
+    import torch
 
 
 def set_seed(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
+    try:
+        import torch
+    except ImportError:
+        return
     torch.manual_seed(seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
@@ -20,6 +27,7 @@ def set_seed(seed: int) -> None:
 
 
 def choose_device(requested: str) -> torch.device:
+    import torch
     if requested == "auto":
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
     device = torch.device(requested)

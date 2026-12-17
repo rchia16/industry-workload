@@ -1,0 +1,14 @@
+{
+  "data": "data/comparison",
+  "output": "results/comparison",
+  "target": ["rest-high"],
+  "protocol": "subject-calibration",
+  "modalities": ["eeg"],
+  "representations": ["fourier", "wavelet", "fusion"],
+  "personalization": ["none", "blaug", "blc", "blcpred", "continual", "personal"],
+  "baseline_seconds": 30,
+  "calibration_seconds": [20, 40, 60],
+  "models": ["ridge"],
+  "seed": 42,
+  "jobs": 1
+}

@@ -15,7 +15,8 @@ def test_relocated_training_export_and_replay(tmp_path):
     original = Path(__file__).resolve().parents[1]
     package = tmp_path / "relocated"
     shutil.copytree(original, package, ignore=shutil.ignore_patterns(
-        "__pycache__", ".pytest_cache", "checkpoints", "*.joblib"))
+        "__pycache__", ".pytest_cache", "checkpoints", "*.joblib", ".git", ".aws", ".agents",
+        ".codex", ".venv", "data", "results", "dist"))
     data = tmp_path / "fixture.csv"
     frame = make_table()
     longer = frame.copy()

@@ -1,22 +1,34 @@
 """HAL stream ingestion with named channels, units and synchronized XDF clocks."""
 
 from pathlib import Path
-import numpy as np
-import mne
 
-from datasets.hal_markers import participant_id, recording_identity, task_intervals, TASKS
+import mne
+import numpy as np
+
+from datasets.hal_markers import (
+    TASKS,
+    participant_id,
+    recording_identity,
+    task_intervals,
+)
 from preprocessing.windows import continuous_runs
 
 
-def read_streams(path, baseline=False, motion=False):
+def read_streams(path, baseline=False, motion=False, *, requested=None, audit=None):
     import pyxdf
+    if audit is None:
+        audit = []
     metadata = pyxdf.resolve_streams(str(path))
     kinds = ["ppg"] + ([] if baseline else ["eeg"])
     if motion:
         kinds += ["accelerometer", "gyroscope"]
+    if requested is not None:
+        kinds = sorted(requested)
     ids = []
     for kind in kinds:
         matches = [s for s in metadata if s["type"].lower() == kind]
+        if not matches and requested is not None:
+            continue
         if len(matches) != 1:
             raise ValueError(f"Expected one {kind} stream in {path}")
         ids.append(matches[0]["stream_id"])
@@ -26,6 +38,8 @@ def read_streams(path, baseline=False, motion=False):
         if len(markers) != 1:
             raise ValueError(f"Expected one n-back marker stream in {path}")
         ids.append(markers[0]["stream_id"])
+    if not ids:
+        raise ValueError("No requested XDF streams")
     streams, _ = pyxdf.load_xdf(str(path), select_streams=ids,
                               dejitter_timestamps=False, synchronize_clocks=True, verbose=False)
     output, bounds = {}, []
@@ -43,8 +57,15 @@ def read_streams(path, baseline=False, motion=False):
         times = np.asarray(stream["time_stamps"], float)
         if values.ndim != 2 or values.shape != (len(times), len(labels)) or len(set(labels)) != len(labels):
             raise ValueError(f"Ambiguous channel layout: {path}")
-        continuous_runs(times, fs)
-        if kind == "eeg":
+        if requested is not None and kind == "eeg":
+            from preprocessing.window_eeg import hal_sample_clock, hal_voltage_scale
+            indices = [i for i, label in enumerate(labels) if label.lower() != "trigger"]
+            scale, units_info = hal_voltage_scale(info, indices)
+            values = values[:, indices] * scale
+            labels = [labels[i] for i in indices]
+            times, fs, clock = hal_sample_clock(times, fs, info["name"][0])
+            audit.append(dict(status="acquisition", **units_info, **clock))
+        elif kind == "eeg":
             scales = {"uv": 1e-6, "µv": 1e-6, "μv": 1e-6, "v": 1., "mv": 1e-3}
             if any(unit.lower() not in scales for unit in units):
                 raise ValueError(f"Unknown EEG units: {units}")
@@ -63,6 +84,22 @@ def read_streams(path, baseline=False, motion=False):
             if any(unit != expected for unit in units):
                 raise ValueError(f"Unknown motion units: {units}")
             values = values[:, [labels.index(name) for name in wanted]]
+        if kind == "quaternion" and set(labels) != {"qw", "qx", "qy", "qz"}:
+            raise ValueError("Unknown orientation axes")
+        if requested is not None and kind == "eeg" and np.any(np.diff(times) <= 0):
+            # Discard ambiguous overlapping packet spans and preserve the resulting gap.
+            keep = np.ones(len(times), dtype=bool)
+            for i in np.flatnonzero(np.diff(times) <= 0):
+                keep &= (times < times[i+1]-1/fs) | (times > times[i]+1/fs)
+            times, values = times[keep], values[keep]
+            audit.append(dict(status="discarded_overlap", samples=int((~keep).sum())))
+        try:
+            continuous_runs(times, fs)
+        except ValueError as error:
+            if requested is None:
+                raise
+            audit.append(dict(status="stream_rejected", sensor=kind, reason=str(error)))
+            continue
         output[kind] = {"values": values, "times": times, "fs": fs, "channels": labels,
                         "max_gap_seconds": max(3 / fs, .02) if kind in ("accelerometer", "gyroscope") else 3 / fs}
     return output, bounds

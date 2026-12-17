@@ -5,6 +5,113 @@ not establish that every feature is robust across the datasets, sensors, tasks
 or participants in this package. Generalisation must be measured using held-out
 participants, tasks and datasets.
 
+## Local experiment CLI, window_v2
+
+`main.py prepare` computes the following exploratory features on bounded
+windows. This version uses no fitted whole-recording cleaning, ICA, or
+participant rest reference. It uses the repository's fixed EEG preprocessing,
+power equations, pulse interval QC, waveform entropy and motion functions.
+The earlier versions below retain their own cleaning and reference rules.
+Avoid pooling feature versions. These engineering choices need validation
+on each sensor and task.
+
+| Sensor | Computation and units |
+|---|---|
+| EEG | Average reference across available EEG channels, 50 Hz notch and 1–45 Hz bandpass. Reject windows above 1 mV absolute or with all channel SDs below 1 nV. Per-channel log powers use the shared Welch bands below. |
+| EEG regions | Mean PSD for all electrodes, frontal names starting F/AF, and posterior names starting P/O/TP. Relative power divides by summed four-band power. Also theta/alpha, peak frequency in [8,13) Hz and Shannon entropy of normalised [1,30) Hz bins in nats. Regions vary with montage. |
+| ECG | Peaks of the absolute 5–25 Hz filtered signal with prominence two SD and 400 ms spacing. Report bpm and mean RR in ms. This is an exploratory detector. Inspect interval coverage before interpretation. |
+| PPG and red PPG | Filter and resample as below. Estimate polarity per window using the derivative tails. Use 400 ms minimum peak spacing and 0.25 SD prominence. Report bpm, mean pulse interval, median half-prominence width in seconds and reference pulse detector mean rise time in seconds and amplitude in input units. |
+| ECG and pulse intervals | Apply the shared interval gates below. At 60 s or longer add RMSSD and SDNN in ms and percentage of adjacent accepted intervals differing by over 50 ms. Never bridge rejected beats. ECG HRV and pulse-derived PRV have separate columns. |
+| Pulse waveform entropy | From 10 s, downsample to 16 Hz and standardise each waveform. Compute sample and approximate entropy with dimensions 2/3 and radius 0.2, mean sample entropy over scales 1–3, nearest-neighbour differential entropy, extrema timing entropy and discrete entropy rate. See `preprocessing/ppg_entropy.py`. |
+| Pupil | Use shared event anchors and the closest anchor for clock conversion. For each eye require at least 60 valid samples per second of window duration spanning 80% of the window, positive 3D diameter, confidence >0.6 and no blink. Average per-eye means, SDs (mm) and linear slopes (mm/s). Group blink flags separated by at most 100 ms and report events/min. |
+| Gaze | Require tracking spanning 80% of the window and at least half of samples finite. Mean normalised x and y coordinates and Euclidean norm of their SDs. |
+| EDA, temperature, device HR, EOG | Mean, SD and linear slope per second in source units (EOG converted to V). For EDA add mean four-second moving average and SD of residuals. For EOG count absolute median-centred peaks of prominence at least 3 SD or 10 nV and 250 ms spacing, per minute. This is a blink proxy. |
+| Motion | Magnitude mean, SD, RMS and RMS vector derivative per second. Use the existing 50 Hz resampling and 5 Hz low-pass for head motion. HAL and Muse use m/s² and rad/s. Wrist accelerometer uses raw 32 Hz source counts. |
+| Orientation | Normalise quaternions and sum twice the arccosine of absolute consecutive dot products in radians. Mean angular speed in rad/s. |
+
+Regular timestamped signals require at least 95% sample count, edge coverage
+within two sampling periods and gaps at most three periods (motion allows
+at least 20 ms). Interpolation stays inside a window. The ds003838 reader
+uses embedded EEGLAB samples in source order, checks aligned digit events
+when both EEG and cardiovascular data are used, and excludes controls and
+9-digit trials. Pupillometry is only available during the task. HAL uses
+marker-bounded blocks and the repository's exact EE225 device corrections.
+Overlapping EEG packet spans are removed, retaining a gap. See the
+recording audit for individual corrections, rejected windows and missing
+sensors. Trigger channels and responses are excluded.
+
+A window must have a finite feature in every requested sensor for matched
+comparisons. Remove entirely unavailable training columns. Impute occasional
+missing feature values with training medians. Rank by the F statistic on
+participant-centred class means. Fit scaling and classifiers only on the
+assigned source and, where applicable, labelled calibration rows.
+The class-weighted models use their estimator's balancing options. KNN
+and MLP use the observed training frequencies. Feature ablation differences
+can reflect correlated features. Results do not establish sensor causality.
+
+## Comparison representations and personalization
+
+The comparison adapts [Abinaya and Dinakaran (2026)](https://doi.org/10.1016/j.bspc.2026.110812)
+and their [wavelet toolkit](https://github.com/abinaya-g/mwl-wavelet-toolkit).
+The experiments here use the local datasets, condition definitions, preprocessing,
+window durations and labelled-time budgets. Published accuracy figures do
+not carry over to these experiments.
+
+Both EEG representations start from the same filtered, quality-checked window
+in microvolts. Polyphase resampling with anti-alias filtering brings each
+channel to 128 Hz inside that window. Standard features retain the original
+sample rate. The input rates are recorded in the audit. The settings and
+library versions are saved with the feature table.
+
+* **Fourier** integrates a Welch PSD using 4 s Hann windows and 50% overlap.
+  The trapezoidal integrals include both endpoints for 1–4, 4–8, 8–13,
+  13–30 and 30–45 Hz. Power is in µV² on a linear scale.
+* **Wavelet** sums squared coefficients for each channel from a five-level
+  db4 discrete wavelet transform. At 128 Hz the approximate bands for A5,
+  D5, D4, D3, D2 and D1 are 0–2, 2–4, 4–8, 8–16, 16–32 and 32–64 Hz.
+  Filter responses overlap and the 1–45 Hz preprocessing limits both
+  extremes. Periodized boundaries avoid repeatedly mirroring edge
+  transients. For lengths divisible by 32, the six energies sum to the
+  sampled window's squared norm. Energy depends on window duration.
+* **Fusion** concatenates those eleven values per electrode. A requested
+  non-EEG feature set is appended once. Matched runs require data in each
+  requested representation and sensor.
+
+The participant methods adapt [Tervonen et al. (2026), Section 3.1](https://link.springer.com/article/10.1007/s11257-026-09444-w).
+All fitted transformations operate inside outer folds. Reference windows
+must lie entirely inside the reserved rest prefix. Overlapping windows
+are correlated. Two usable windows can be insufficient for a stable
+variance estimate even when the method can run.
+
+* `blaug` appends baseline mean and population SD to each feature. Its
+  derived columns stay in the parent feature family for ablation.
+  `blc` subtracts the mean and divides by the population SD. Constant
+  features use a unit divisor. Missing estimates are imputed downstream
+  from classifier training data.
+* `blcpred` predicts the mean and SD over the source classification windows
+  from rest means and SDs. Each feature has a separate two-input, two-output
+  Ridge fit with standardized inputs and penalty 1. It uses at most five
+  grouped folds for source predictions. The final fit uses all source
+  participants for target predictions. A nonpositive predicted SD falls back
+  to the mean source SD. Inner participant validation refits the regressions
+  from its own training people. Target labels and target task statistics
+  never enter the regression.
+* `continual` uses Welford updates on finite observations. Each window is
+  normalized before updating the state. Source and target streams are
+  independent. Labelled calibration rows are transformed without any test
+  windows. For evaluation, calibration observations enter the stream only
+  when reached in the simulated order. Within sessions the order follows
+  the HAL clock or recording name then sample start for other datasets.
+* `personal` estimates statistics from each participant's entire source or
+  target partition, including test windows on the target side. It is a
+  transductive comparison. Interpret it separately from prospective methods.
+
+Hyperparameter selection uses only source participants. The final classifier
+is fit from scratch on the source plus the requested labelled calibration
+windows. Each labelled budget is measured in physical seconds per person
+and class. The largest budget fixes the common test set. Time spent
+collecting the separate baseline must also be counted for deployment.
+
 ## Shared offline version
 
 `shared_offline_v1` is a new, explicit feature path. It is not numerically

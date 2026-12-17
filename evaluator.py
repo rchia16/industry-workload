@@ -2,7 +2,12 @@
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import balanced_accuracy_score, f1_score, roc_auc_score, brier_score_loss
+from sklearn.metrics import (
+    balanced_accuracy_score,
+    brier_score_loss,
+    f1_score,
+    roc_auc_score,
+)
 
 
 def predict_ds003838_probabilities(data, fitted):
@@ -19,6 +24,7 @@ def predict_ds003838_probabilities(data, fitted):
 def predict_eegnet(data, fitted):
     import torch
     from torch.utils.data import DataLoader
+
     from datasets.dataset import EEGWindowDataset
     from models.eegnet import EEGNet
     if (not {"eeg_channels", "eeg_sfreq"} <= set(data)
@@ -96,3 +102,54 @@ def smooth_probabilities(predictions, seconds):
             result.loc[index, "probability_moving_average"] = np.mean([value for _, value in history])
             previous = row.start
     return result
+
+
+def evaluate_experiment(fitted, test, columns):
+    """Keep native decision scores separate from positive-class probabilities."""
+    from time import perf_counter
+
+    from sklearn.metrics import confusion_matrix
+
+    start = perf_counter()
+    pred = test[["sample_id", "subject", "session", "recording_id", "task", "level", "start", "label"]].copy()
+    pred["prediction"] = fitted.predict(test[columns])
+    if hasattr(fitted, "predict_proba"):
+        pred["score"] = fitted.predict_proba(test[columns])[:, 1]
+        pred["score_type"] = "probability"
+    else:
+        pred["score"] = fitted.decision_function(test[columns])
+        pred["score_type"] = "margin"
+    prediction_seconds = perf_counter() - start
+    metrics = []
+    for subject, person in pred.groupby("subject"):
+        for task in sorted(person.loc[person.level.ne("rest"), "task"].unique()):
+            # A single held-out rest prediction can serve multiple task summaries.
+            group = person[person.task.eq(task) | person.level.eq("rest")]
+            y, result = group.label, group.prediction
+            tn, fp, fn, tp = confusion_matrix(y, result, labels=[0, 1]).ravel()
+            row = dict(
+                subject=subject,
+                task=task,
+                windows=len(group),
+                prediction_seconds=prediction_seconds,
+                tn=tn,
+                fp=fp,
+                fn=fn,
+                tp=tp,
+            )
+            if y.nunique() < 2:
+                metrics.append(dict(**row, status="missing_class"))
+                continue
+            metrics.append(
+                dict(
+                    **row,
+                    status="ok",
+                    accuracy=(y == result).mean(),
+                    balanced_accuracy=balanced_accuracy_score(y, result),
+                    macro_f1=f1_score(y, result, average="macro"),
+                    roc_auc=roc_auc_score(y, group.score),
+                    sensitivity=tp / (tp + fn),
+                    specificity=tn / (tn + fp),
+                )
+            )
+    return pred, metrics

@@ -3,25 +3,19 @@ from __future__ import annotations
 import warnings
 
 import numpy as np
-import torch
+import pandas as pd
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
+from sklearn.ensemble import RandomForestClassifier
 from sklearn.feature_selection import f_classif
 from sklearn.impute import SimpleImputer
-from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.svm import LinearSVC
-from sklearn.svm import SVC
+from sklearn.metrics import balanced_accuracy_score
+from sklearn.model_selection import KFold, ParameterGrid
 from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.model_selection import KFold, ParameterGrid
-from sklearn.metrics import balanced_accuracy_score
-import pandas as pd
-from torch import nn
-from torch.utils.data import DataLoader
-
-
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC, LinearSVC
 
 DS003838_MODELS = ("logistic_regression", "lda", "svm", "xgboost", "naive_bayes", "knn")
 
@@ -227,10 +221,14 @@ def fit_classifier(data, columns, config):
 
 def train_eegnet(data, config):
     """Visible Adam loop with a group-held-out checkpoint selection set."""
+    import torch
+    from torch import nn
+    from torch.utils.data import DataLoader
+
     from datasets.dataset import EEGWindowDataset
     from datasets.splits import make_folds
     from models.eegnet import EEGNet
-    from utils import set_seed, choose_device
+    from utils import choose_device, set_seed
     if not {"eeg_signal", "eeg_channels", "eeg_sfreq"} <= set(data):
         raise ValueError("EEGNet requires preparation with --save-eeg")
     if data.eeg_channels.nunique() != 1 or data.eeg_sfreq.nunique() != 1:
@@ -378,3 +376,97 @@ def make_classical_models(
     }
 
 
+MODEL_NAMES = ("logistic", "svm", "rf", "knn", "lda", "ridge", "mlp", "tree", "rbf-svm")
+
+
+def experiment_model(name, seed, jobs):
+    from sklearn.linear_model import RidgeClassifier
+    from sklearn.neural_network import MLPClassifier
+    from sklearn.tree import DecisionTreeClassifier
+
+    existing = make_classical_models(seed, jobs, 2)
+    return {
+        "logistic": existing["logistic_regression"],
+        "svm": existing["linear_svm"],
+        "rf": existing["random_forest"],
+        "lda": existing["lda"],
+        "ridge": make_pipeline(StandardScaler(), RidgeClassifier(class_weight="balanced")),
+        "knn": make_pipeline(StandardScaler(), KNeighborsClassifier(n_jobs=jobs)),
+        "tree": DecisionTreeClassifier(class_weight="balanced", random_state=seed),
+        "mlp": make_pipeline(
+            StandardScaler(), MLPClassifier(hidden_layer_sizes=(32,), max_iter=500, tol=1e-3, random_state=seed)
+        ),
+        "rbf-svm": make_pipeline(
+            StandardScaler(), SVC(kernel="rbf", class_weight="balanced", cache_size=256, random_state=seed)
+        ),
+    }[name]
+
+
+def training_features(train, columns):
+    valid = [c for c in columns if train[c].notna().any()]
+    if not valid:
+        raise ValueError("No usable training features")
+    return fit_handcrafted_preprocessing(train, tuple(valid))
+
+
+def feature_subsets(ranked, families, args):
+    """Generate the full control first, then matched comparisons."""
+    yield "all", ranked
+    if args.command != "explore":
+        return
+    if "top-k" in args.analysis:
+        for k in sorted(set(args.top_k)):
+            if k < len(ranked):
+                yield f"top-{k}", ranked[:k]
+    if "univariate" in args.analysis:
+        for column in ranked:
+            yield "only-" + column, [column]
+    if "ablation" in args.analysis:
+        for group in sorted({families[c] for c in ranked}):
+            subset = [c for c in ranked if families[c] != group]
+            if subset:
+                yield "without-" + group, subset
+
+
+def tune_model(name, folds, columns, k, args):
+    """Inner participant folds refit the imputer and ranking for each training set."""
+    options = {
+        "logistic": ("logisticregression__C", [0.1, 1.0, 10.0]),
+        "svm": ("linearsvc__C", [0.1, 1.0, 10.0]),
+        "rbf-svm": ("svc__C", [0.1, 1.0, 10.0]),
+        "ridge": ("ridgeclassifier__alpha", [0.1, 1.0, 10.0]),
+        "mlp": ("mlpclassifier__alpha", [0.0001, 0.01]),
+        "rf": ("max_depth", [8, None]),
+        "tree": ("max_depth", [4, 8, None]),
+        "knn": ("kneighborsclassifier__n_neighbors", [3, 5, 11]),
+        "lda": ("lineardiscriminantanalysis__shrinkage", ["auto", 0.1, 0.5]),
+    }
+    param, choices = options[name]
+    scores = {v: [] for v in choices}
+    n_people = sum(validation.subject.nunique() for _, validation in folds)
+    for training, validation in folds:
+        prep = training_features(training, columns)
+        selected = [prep["columns"][i] for i in prep["ranking"][:k]]
+        for value in choices:
+            model = experiment_model(name, args.seed, args.jobs).set_params(**{param: value})
+            if name == "knn" and value > len(training):
+                continue
+            fitted = make_pipeline(SimpleImputer(strategy="median"), model)
+            fitted.fit(training[selected], training.label)
+            for _, group in validation.groupby("subject"):
+                scores[value].append(balanced_accuracy_score(group.label, fitted.predict(group[selected])))
+    valid = [v for v in choices if len(scores[v]) == n_people]
+    if not valid:
+        raise ValueError("Insufficient samples for grouped tuning")
+    return {param: max(valid, key=lambda v: np.mean(scores[v]))}
+
+
+def fit_experiment(train, columns, name, args, folds, tuning_columns):
+    model = experiment_model(name, args.seed, args.jobs)
+    params = {}
+    if args.tune:
+        params = tune_model(name, folds, tuning_columns, len(columns), args)
+        model.set_params(**params)
+    fitted = make_pipeline(SimpleImputer(strategy="median"), model)
+    fitted.fit(train[columns], train.label)
+    return fitted, params

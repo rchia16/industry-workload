@@ -8,8 +8,7 @@ import numpy as np
 from scipy.integrate import trapezoid
 from scipy.signal import find_peaks, welch
 
-from preprocessing.ppg_reference import filtered_window, FS
-
+from preprocessing.ppg_reference import FS, filtered_window
 
 VERSION = "shared_offline_v1"
 BANDS = {"delta": (1, 4), "theta": (4, 8), "alpha": (8, 13), "beta": (13, 30)}
@@ -86,3 +85,114 @@ def ppg_features(values, fs, duration, sign=1, extended=False):
         mask = (f >= .15) & (f <= .4)
         result["hf_power_ms2"] = float(trapezoid(power[mask], f[mask]))
     return result
+
+
+# Local-window features for the experiment CLI. No measured reference period.
+def scalp_features(x, fs, channels, representations=("standard",)):
+    from preprocessing.representations import comparison_features
+    from preprocessing.window_eeg import preprocess
+
+    x = preprocess(x.T, fs, {"reference": "average" if len(channels) > 1 else "none"})
+    if np.max(np.abs(x)) > 0.001 or np.max(x.std(axis=1)) < 1e-9:
+        raise ValueError("Flat EEG or amplitude above 1 mV")
+    result = {}
+    if set(representations) - {"standard"}:
+        result.update(comparison_features(x, fs, channels, representations))
+    if "standard" not in representations:
+        return result
+    result.update(eeg_features(x, fs, channels))
+    f, psd = welch(x, fs, nperseg=round(4 * fs), axis=1)
+    for region, indices in {
+        "global": list(range(len(channels))),
+        "frontal": [i for i, c in enumerate(channels) if c.upper().startswith(("F", "AF"))],
+        "posterior": [i for i, c in enumerate(channels) if c.upper().startswith(("P", "O", "TP"))],
+    }.items():
+        if not indices:
+            continue
+        power = psd[indices].mean(axis=0)
+        p = power[(f >= 1) & (f < 30)]
+        if p.sum() <= 0:
+            continue
+        p = p[p > 0] / p.sum()
+        result[f"eeg_{region}_entropy"] = -np.sum(p * np.log(p))
+        alpha = (f >= 8) & (f < 13)
+        result[f"eeg_{region}_alpha_peak_hz"] = f[alpha][power[alpha].argmax()]
+        bands = {}
+        for band, (lo, hi) in BANDS.items():
+            mask = (f >= lo) & (f < hi)
+            bands[band] = trapezoid(power[mask], f[mask])
+        for band, value in bands.items():
+            result[f"eeg_{region}_relative_{band}"] = value / max(sum(bands.values()), 1e-30)
+        result[f"eeg_{region}_theta_alpha"] = bands["theta"] / max(bands["alpha"], 1e-30)
+    return result
+
+
+def cardiac_features(x, fs, duration, sensor):
+    from scipy.signal import butter, peak_widths, sosfiltfilt
+
+    from preprocessing.ppg_entropy import waveform_entropy
+    from preprocessing.ppg_reference import polarity, pulse_features
+
+    if sensor == "ecg":
+        filtered = sosfiltfilt(butter(3, (5, 25), fs=fs, btype="bandpass", output="sos"), x)
+        peaks = find_peaks(abs(filtered), distance=0.4 * fs, prominence=2 * filtered.std())[0]
+        result = interval_features(peaks / fs, duration)
+    else:
+        filtered = filtered_window(x, fs)
+        filtered *= polarity([filtered])
+        peaks = find_peaks(filtered, distance=0.4 * FS, prominence=0.25 * filtered.std())[0]
+        result = interval_features(peaks / FS, duration)
+        result["crest_s"], result["amplitude"] = pulse_features(filtered)[4:]
+        result["width_s"] = np.median(peak_widths(filtered, peaks)[0]) / FS
+        result.update({k.removeprefix("ppg_"): v for k, v in waveform_entropy(filtered).items()})
+        fs = FS
+    if duration >= 60:
+        intervals = np.diff(peaks) / fs
+        valid = (intervals >= 0.4) & (intervals <= 2)
+        valid &= abs(intervals - np.median(intervals[valid])) <= 0.2 * np.median(intervals[valid])
+        adjacent = np.diff(intervals)[valid[:-1] & valid[1:]]
+        result["pnn50_percent"] = 100 * np.mean(abs(adjacent) > 0.05)
+    return result
+
+
+def sensor_features(sensor, values, fs, duration, channels, representations=("standard",)):
+    """A bounded window of [samples, channels] in source units (EEG in volts)."""
+    if not np.isfinite(values).all():
+        raise ValueError("Nonfinite samples")
+    x = values[:, 0]
+    if sensor == "eeg":
+        return scalp_features(values, fs, channels, representations)
+    if sensor in ("ppg", "red", "ecg"):
+        features = cardiac_features(x, fs, duration, sensor)
+    elif sensor in ("acc", "gyro", "wrist"):
+        from preprocessing.motion import IMU_FS, motion_filter
+
+        xyz = motion_filter(values, fs) if fs >= IMU_FS else values
+        magnitude = np.linalg.norm(xyz, axis=1)
+        derivative = np.diff(xyz, axis=0) * min(fs, IMU_FS)
+        features = dict(
+            mean=magnitude.mean(),
+            sd=magnitude.std(),
+            rms=np.sqrt(np.mean(magnitude**2)),
+            derivative_rms=np.sqrt(np.mean(np.sum(derivative**2, axis=1))),
+        )
+    elif sensor == "quat":
+        norms = np.linalg.norm(values, axis=1)
+        if np.any(norms < 1e-8):
+            raise ValueError("Invalid quaternion")
+        q = values / norms[:, None]
+        angles = 2 * np.arccos(np.clip(abs((q[:-1] * q[1:]).sum(axis=1)), 0, 1))
+        features = dict(path_rad=angles.sum(), speed_rad_s=angles.mean() * fs)
+    else:
+        features = dict(mean=x.mean(), sd=x.std(), slope=np.polyfit(np.arange(len(x)) / fs, x, 1)[0])
+        if sensor == "eda":
+            from scipy.ndimage import uniform_filter1d
+
+            tonic = uniform_filter1d(x, size=round(fs * 4))
+            features.update(tonic_mean=tonic.mean(), phasic_sd=(x - tonic).std())
+        if sensor == "eog":
+            peaks = find_peaks(abs(x - np.median(x)), prominence=max(3 * x.std(), 1e-8), distance=0.25 * fs)[
+                0
+            ]
+            features["blink_candidates_min"] = len(peaks) * 60 / duration
+    return {f"{sensor}_{k}": v for k, v in features.items()}

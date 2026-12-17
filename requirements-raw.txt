@@ -1,0 +1,5 @@
+-r requirements-cli.txt
+mne>=1.9
+pyxdf>=1.16
+h5py>=3.10
+PyWavelets>=1.6

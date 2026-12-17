@@ -1,37 +1,273 @@
-# Industry workload
+# Mental workload experiments
 
-EEG and PPG workload classification across participants, tasks and datasets.
-Read `main.py` to follow the application: load prepared features, define folds,
-train, predict, export and report.
+Run offline classification experiments on ds003838, UNIVERSE, COG-BCI and HAL.
+Copy this directory to a local computer and run commands from it. Python 3.11
+and a CPU are sufficient. Use your own local, trusted copies of recordings.
 
-This is an offline research implementation. Software checks and selected
-numerical parity do not establish robust workload performance. Full benchmark
-training and dataset-specific feature validation remain research runs.
+## Try it in five minutes
 
-## Setup and quick example
-
-Use Python 3.11:
+Create a virtual environment, activate it, and run the synthetic example.
 
 ```bash
-pip install -r requirements.txt
-python examples/make_synthetic.py --output data/synthetic.csv
-python main.py --config configs/synthetic.json
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-cli.txt
+python examples/make_synthetic.py --workload --output data/demo/features.csv
+python main.py inspect --data data/demo
+python main.py run --data data/demo --models logistic ridge \
+    --modalities eeg ppg eeg+ppg --target low-high rest-high \
+    --protocol cross-subject --output results/demo
 ```
 
-The synthetic example runs one participant fold and is marked partial. Its
-scores are not scientific evidence. The verified runtime is the provided
-Torch image with the user's mounted Python packages:
+On Windows PowerShell activate with `.venv\Scripts\Activate.ps1` and put
+each command on one line. Open `results/demo/report.html`. The synthetic
+data test the software only. Each experiment needs a fresh results directory.
+Use `python main.py run --help` for the full option list.
+
+## Try wavelets and personalization
+
+The second demo generates synthetic EEG, extracts real features and compares
+three representations across all six normalization choices. It uses five
+simulated people with two tasks and two rest visits each.
 
 ```bash
-singularity exec /data/raqchia/containers/torch.sif \
-    python main.py --config configs/synthetic.json
+python -m pip install -r requirements-raw.txt
+python examples/make_synthetic.py --comparison --output data/comparison/features.csv
+python main.py run --config configs/wavelet_comparison.json --dry-run
+python main.py run --config configs/wavelet_comparison.json
 ```
 
-That image path is an example, not a source default. The agent sandbox could
-not launch it; execution outside the sandbox worked without image additions.
-See `checkpoints/00-environment.md` for the recorded environment.
+Open `results/comparison/report.html`. The [example config](configs/wavelet_comparison.json)
+uses rest versus high workload and 20, 40 and 60 seconds of labels **per
+class**. Change `--data`, `--output`, `--target low-high` or `--models rf logistic`
+on the command line to reuse it. See [comparison options](#compare-eeg-features-and-personalization).
 
-## Prepare datasets
+## Prepare local recordings
+
+Install the raw readers once. Preparing all available sensors is the default.
+Select a few participants or a subset of sensors for a quick pilot.
+
+```bash
+python -m pip install -r requirements-raw.txt
+python main.py prepare --dataset ds003838 --input data/raw/ds003838 \
+    --output data/digits --subjects sub-032 sub-033
+python main.py prepare --dataset universe --input data/raw/UNIVE \
+    --unive-pairing task-relative --output data/universe
+python main.py prepare --dataset cog --input data/raw/cog-bci \
+    --sensors eeg ecg --output data/cog
+python main.py prepare --dataset hal --input data/raw/hal-mwl \
+    --window 20 --stride 5 --output data/hal
+python main.py inspect --data data/hal
+```
+
+| Dataset and local layout | Low / high tasks | Rest | Sensor names |
+|---|---|---|---|
+| `ds003838` with downloaded BIDS payloads in `sub-*` | `memory` spans 5 / 13, continuous same-condition runs including recall | Eyes closed | `eeg ecg ppg pupil gaze` |
+| `universe` with the original `UNIVERSE_*.zip` files | Lab easy / hard in `arithmetic n-back stroop sudoku` | Relaxation video | Muse `eeg acc gyro`, E4 wrist `ppg eda temp hr wrist` |
+| `cog` with extracted `sub-*/ses-S*/eeg` files | `n-back` 0 / 2 and `matb` easy / difficult | Beginning and end eyes open, or `--rest closed` | `eeg ecg` |
+| `hal` with local participant XDF folders `P01`, etc. | `n_back spatial_n_back` levels 0 / 2 | Participant baseline | `eeg eog ppg red acc gyro quat` |
+
+HAL requires separately authorised local access. Pilots and backups are excluded.
+COG retains the historical duplicate-ID exclusions. UNIVERSE uses controlled
+Lab visits only. Its archives contain Python pickles, so use trusted originals.
+Muse and E4 do not share a verified clock. Combining them requires the explicit
+task-relative assumption shown above. HAL uses synchronized XDF timestamps.
+EOG is present only on some HAL systems. HAL `ppg` selects infrared and `red`
+selects the second wavelength. Device HR is a derived signal.
+
+Default windows are 20 s with a quarter-window stride. Set `--stride 20` for
+non-overlapping 20 s windows. Use `--tasks` to select task families. Rest is
+retained. Preparation writes `features.csv`, its required `features.json`
+sidecar, `audit.json` and a per-recording cache. Repeating the same command
+reuses compatible cached recordings. Change the output directory when changing
+preparation settings. Preserve the CSV and JSON together when sharing tables.
+Both raw and prepared data can contain participant identifiers.
+
+## Compare models and sensors
+
+```bash
+python main.py run --data data/hal --target low-high rest-high \
+    --protocol cross-subject --modalities eeg ppg eeg+ppg \
+    --models all --output results/hal
+
+python main.py run --data data/universe --tasks arithmetic n-back \
+    --protocol cross-task-subject --modalities eeg eda eeg+eda \
+    --models logistic ridge --output results/unseen_people_tasks
+```
+
+The defaults are `low-high`, `cross-subject`, `eeg`, `logistic`, seed 42 and
+one worker. Use `--dry-run` to preview outer fits without writing results,
+`--max-folds 1` for a partial run or `--subjects` to restrict the whole cohort.
+`--models` accepts `logistic svm rf knn lda ridge mlp tree rbf-svm` or `all`.
+The two SVMs use linear and RBF kernels respectively. The MLP has one 32-unit
+hidden layer, a 500-iteration cap and a 0.001 convergence tolerance. Fixed settings are in `trainer.py`. Optional `--tune` selects
+parameters by participant-averaged balanced accuracy on three inner source-participant
+folds. It requires at least three source participants. RBF SVM, tuning and large
+univariate sweeps can be slow. `--jobs` affects forest and KNN workers.
+
+Combine sensors with `+` to concatenate features. Separate choices with
+spaces to compare them on matched windows. `--modalities all` compares
+individual sensors on their intersection. A sensor absent from one class,
+such as pupil in ds003838 rest, makes that matched contrast unavailable.
+Run a separate command with a smaller sensor set to study a larger cohort.
+
+| Protocol | Source and test data |
+|---|---|
+| `cross-subject` | Hold out each participant across the selected tasks |
+| `cross-task` | Hold out each task, allowing participants seen on other tasks |
+| `cross-task-subject` | Exclude the test participant and test task from every source row |
+| `subject-calibration` | Hold out a participant, then add their labelled prefix to source training |
+| `task-calibration` | Hold out a task, then add labelled prefixes pooled across participants or individually |
+
+Task transfer requires at least two task families. For rest versus high,
+a person shared across source and target needs independent rest recordings.
+Use the latest rest recording for testing and earlier ones for training.
+Joint person/task holdout uses disjoint people's rest. Rest predictions are
+shared across applicable task summaries within a fold. Skip reasons are logged.
+
+## Compare EEG features and personalization
+
+Prepare once with the desired EEG representations. The default `standard`
+keeps the existing handcrafted features. The following example adds both
+comparison representations and also records PPG features.
+
+```bash
+python main.py prepare --dataset hal --input data/raw/hal \
+    --sensors eeg ppg --representations standard fourier wavelet \
+    --window 20 --stride 5 --output data/hal-comparison
+
+python main.py run --data data/hal-comparison --protocol subject-calibration \
+    --target rest-high --modalities eeg --models rf logistic ridge \
+    --representations fourier wavelet fusion \
+    --personalization none blaug blc blcpred continual \
+    --baseline-seconds 60 --calibration-seconds 20 40 60 \
+    --output results/personalization
+
+python main.py explore --data data/hal-comparison --target low-high \
+    --representations wavelet --analysis ranking ablation --models ridge \
+    --output results/wavelet-groups
+```
+
+For a short EEG-only comparison, add `--eeg-comparison` to `prepare` for
+Fourier and wavelet features using 4 s windows every 2 s. Explicit options
+override these defaults. The two representations share quality checks and
+a 128 Hz sampling rate. `fourier` contains five Welch band powers and
+`wavelet` contains six db4 energies per channel. `fusion` joins the two sets
+without duplicating columns in the saved table. Compare sensors with
+`--modalities eeg ppg eeg+ppg`. Non-EEG-only runs appear once per
+personalization method. Use `inspect` to find families such as
+`eeg_wavelet_d3`. Older tables need fresh preparation to add wavelet features.
+
+| `--personalization` | Data used for each person |
+|---|---|
+| `none` (default) | Standard training pipeline without participant normalization |
+| `blaug` | Append each feature's rest mean and standard deviation |
+| `blc` | Centre and scale each feature by its rest statistics |
+| `blcpred` | Predict normalization parameters from rest using source-only Ridge regression. Requires two or more source participants |
+| `continual` | Initialize with rest, normalize each window using the preceding observations, then update |
+| `personal` | Use the entire evaluation partition including future windows. Retrospective reference only, reported in `retrospective.csv` |
+
+These methods also operate on non-EEG features. Requesting any rest-based
+method reserves the first `--baseline-seconds` (default 30) of the first
+rest recording **for all methods in that comparison**. Each person needs
+at least two usable windows inside this prefix. With a 20 s window and
+5 s stride, 30 s contains up to three windows. Increase the duration if
+the initial data fail quality checks. Rejected windows still consume time.
+
+Every window touching the reserved prefix is excluded from classification.
+For rest versus high, labelled rest time starts after this prefix. The
+high-workload budget is unchanged. Compare `none` in the same invocation
+for a matched control. Zero-shot here means zero labelled target seconds.
+A baseline method can still require unlabelled rest observations.
+
+When holding out a task for people also in training, baseline methods use
+independent recordings even for low versus high. The first rest supplies
+source baseline statistics and the last rest supplies target statistics.
+Use `none` alone for low versus high task transfer on single-rest datasets.
+Single-person holdout can use one rest recording per participant.
+Acquisition order may be unavailable across files. A baseline selected by
+recording name can be from a later visit. Treat results as offline simulations.
+See [method details and sources](FEATURE_EVIDENCE.md#comparison-representations-and-personalization).
+
+## Calibration and feature exploration
+
+```bash
+python main.py run --data data/cog --protocol subject-calibration \
+    --calibration-seconds 20 40 --target low-high --output results/personal
+
+python main.py run --data data/universe --protocol task-calibration \
+    --target rest-high --calibration-seconds 20 40 60 \
+    --adaptation pooled individual --models logistic ridge --output results/adaptation
+
+python main.py explore --data data/cog --modalities eeg ecg eeg+ecg \
+    --analysis ranking univariate ablation top-k --top-k 5 10 20 \
+    --model logistic --output results/features
+```
+
+Use `--features` with exact names or families printed by `inspect`.
+Exploration includes a full-feature control, training-only participant-centred
+F rankings, single-feature fits, leave-one-family-out fits and ranked subsets.
+Treat the resulting comparisons as exploratory. Use independent evaluation
+for a final model selected after examining these results.
+
+Calibration is a retrospective simulation. Each budget (default 20 s) applies
+per participant and class, across selected tasks. It must cover a window.
+Reservation follows session and recording order, then within-recording time.
+HAL uses its XDF clock. When acquisition order is unavailable, filename order
+is a deterministic proxy. Count time in eligible intervals once before window
+quality filtering. Reject windows crossing the cutoff and exclude the remaining
+part of any touched digit-span run. Failed windows consume budget. The largest
+budget fixes the test set for every refit and its zero-shot control. Both classes
+must remain in every budget and in evaluation. Pooling uses one refit per task.
+Individual adaptation adds only the scored person's calibration to the source.
+
+## Read and reproduce results
+
+Open `report.html` for comparisons, calibration curves and held-out task
+tables. `summary.csv` averages tasks within each person and then people.
+The primary metric is balanced accuracy with 2,000 participant bootstrap draws.
+Calibration deltas are paired with the zero-shot score. `participant_metrics.csv`
+contains confusion counts, accuracy, macro F1, AUROC, sensitivity and specificity.
+Check `exclusions.csv` and missing-class statuses. The number of people governs
+uncertainty even when windows overlap. Target labels represent experimental
+conditions. Rest differences can reflect eye state, movement or task engagement.
+
+`predictions.csv` labels margins and probabilities separately. `splits.json`
+lists source and target baseline IDs separately from source, labelled calibration and test sample IDs. Exploration saves
+`feature_rankings.csv`. `config.json` records settings, hashes and versions.
+The summary contains the mean feature count, transformation, training and
+prediction times in seconds, and paired differences in balanced accuracy.
+`delta` subtracts the zero-labelled control, `personalization_delta` subtracts
+`none` and `fourier_delta` subtracts `fourier`. Each comparison matches all
+other settings, participant, task and fold. Blank differences indicate a
+control or a missing matched comparator. The report separates retrospective
+results. Detailed prediction and participant files retain the method names.
+
+Repeat with the same subcommand, overriding flags after the JSON defaults.
+
+```bash
+python main.py run --config results/demo/config.json --output results/replay
+```
+
+Use `main.py` for arguments, `experiments.py` for matched comparisons, `datasets/` for readers and holdouts,
+`preprocessing/` for feature equations, `trainer.py` for fitting and
+`evaluator.py` for scoring. See [feature definitions](FEATURE_EVIDENCE.md).
+Run `python -m pytest -q tests/test_experiments.py tests/test_personalization.py`
+with pytest and the raw preparation requirements to check the CLI. The legacy
+suite also needs `requirements.txt`. Its frozen EEGNet numerical reference was
+generated with PyTorch 2.5.1. Use that version for the parity test.
+
+## Earlier experiments
+
+Existing `python main.py --config ...` and `prepare_datasets/prepare.py`
+commands retain their original processing and model export. Use
+`python -m pip install -r requirements.txt` for those experiments. Older
+binary tables can supply low/high comparisons. New calibration requires
+interval metadata from `prepare`. Avoid interpreting historical rest-referenced
+features as a zero-reference condition.
+
+### Earlier dataset preparation
+
 
 ```bash
 python prepare_datasets/prepare.py \
@@ -52,13 +288,13 @@ Windows stay inside continuous recordings and valid conditions/marker bounds.
 Gaps, BAD EEG intervals and poor PPG are excluded. Short trials are never
 concatenated to manufacture a long window.
 
-| Dataset | Default target | Modalities and limits |
-|---|---|---|
-| COG | 0/2-back; MATB easy/difficult | EEG. Its ECG channel is not PPG. Known duplicate participant IDs are excluded. |
-| ds003838 | Span 5/13 | Paired EEG/PPG; original feature equations and baseline handling |
-| UNIVE | Easy/hard Lab tasks | EEG; optional task-relative EEG/PPG pairing |
-| HAL | Level 0/2 n-back and spatial n-back | EEG, IR and red PPG; optional IMU |
-| STEW | Rest/SIMKAP | EEG condition target, not measured low/high workload |
+| Dataset  | Default target                      | Modalities and limits                                                          |
+| ---      | ---                                 | ---                                                                            |
+| COG      | 0/2-back; MATB easy/difficult       | EEG. Its ECG channel is not PPG. Known duplicate participant IDs are excluded. |
+| ds003838 | Span 5/13                           | Paired EEG/PPG; original feature equations and baseline handling               |
+| UNIVE    | Easy/hard Lab tasks                 | EEG; optional task-relative EEG/PPG pairing                                    |
+| HAL      | Level 0/2 n-back and spatial n-back | EEG, IR and red PPG; optional IMU                                              |
+| STEW     | Rest/SIMKAP                         | EEG condition target, not measured low/high workload                           |
 
 UNIVE has no shared EEG/PPG clock in this path. The explicit
 `--unive-pairing task-relative` option assumes labelled segments begin at the
@@ -92,7 +328,7 @@ See `FEATURE_EVIDENCE.md` for equations, quality gates, duration requirements,
 primary literature and limits. PPG interval variability is PRV; it is not
 assumed equivalent to ECG HRV.
 
-## Train and evaluate
+### Train and evaluate
 
 Edit a JSON configuration and run:
 
@@ -150,7 +386,7 @@ Use the same explicit channel order across recordings, for example
 `--channels Fz Pz P3 P4` for COG. Neural inference verifies channel order,
 sampling rate and sample shape.
 
-## Results and inference
+### Results and inference
 
 Runs retain resolved configuration, input checksums, splits, fold models,
 predictions, participant/task metrics, participant-bootstrap intervals and a
@@ -168,7 +404,7 @@ model's duration and rejects inputs without any matching windows.
 Models retain feature order, fitted transforms, labels, input definitions,
 configuration and package versions. Load only trusted joblib/pickle files.
 
-## Earlier EEG experiments
+### Earlier EEG experiments
 
 To reproduce the original four-second epoch path:
 
@@ -188,7 +424,7 @@ existing epoch manifest. Replay migrated epoch models with
 `predict.py --input MANIFEST --dataset cog` (or `stew`). Other historical
 artifact schemas still require their original tooling.
 
-## Checkpoints
+### Checkpoints
 
 ```bash
 python3 checks/environment.py --container /path/to/torch.sif
@@ -225,14 +461,10 @@ do not silently substitute a host environment. The original suite had 281
 passes, two existing exploratory-analysis failures and one skip. It was not
 relabeled as green.
 
-## Copy
+## Sharing the software
 
-From the parent checkout, when the destination does not already exist:
-
-```bash
-cp -a industry-workload ~/projects/industry-workload
-```
-
-Keep `tests`, `checks` and `checkpoints`. Data, caches, virtual environments
-and bulk models are excluded. See `MIGRATION.md`, `FEATURE_EVIDENCE.md` and
-`checkpoints/FINAL.md`.
+A standalone copy needs the source, configuration, requirements and examples
+in this folder. The tests and checks contain synthetic references. Historical
+checkpoint logs are optional. Exclude raw files, cached participant data,
+results and virtual environments when distributing the code. The included
+SHA256SUMS can be checked with `sha256sum -c SHA256SUMS`.

@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local recordings, generated reports and models
+data/
+results/
+cleaned_cache/
+*.joblib
