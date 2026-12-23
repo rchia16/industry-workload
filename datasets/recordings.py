@@ -7,6 +7,7 @@ import pandas as pd
 
 SENSORS = {
     "ds003838": ("eeg", "ecg", "ppg", "pupil", "gaze"),
+    "ds009191": ("fnirs",),
     "cog": ("eeg", "ecg"),
     "universe": ("eeg", "ppg", "eda", "temp", "hr", "acc", "gyro", "wrist"),
     "hal": ("eeg", "eog", "ppg", "red", "spo2", "acc", "gyro", "quat"),
@@ -16,6 +17,11 @@ MUSE = {"eeg", "acc", "gyro"}
 
 def recordings(dataset, root, subjects, rest="open"):
     """Yield subject, session, task, condition, source file and ZIP prefix."""
+    if dataset == "ds009191":
+        from datasets.ds009191 import inventory
+
+        yield from sorted(inventory(root, subjects)[0])
+        return
     if dataset == "universe":
         from datasets.unive import UNIVE_RECORDINGS
 
@@ -245,7 +251,11 @@ def recording_end(streams):
     )
 
 
-def load_recording(dataset, path, prefix, task, level, sensors, audit, files):
+def load_recording(dataset, path, prefix, task, level, sensors, audit, files, include_task_rest=False):
+    if dataset == "ds009191":
+        from datasets.ds009191 import load_recording as load_fnirs
+
+        return load_fnirs(path, audit, task, include_task_rest)
     if dataset == "ds003838":
         return digit_streams(path, task, sensors, audit, files)
     if dataset == "hal":

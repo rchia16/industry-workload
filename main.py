@@ -41,6 +41,7 @@ def parse_args():
     prep.add_argument("--representations", nargs="+", choices=REPRESENTATIONS)
     prep.add_argument("--stride", type=float, help="Seconds, default a quarter window")
     prep.add_argument("--sensors", nargs="+", help="Sensor names or all (default)")
+    prep.add_argument("--include-task-rest", action="store_true", help="Include annotated ds009191 rest blocks")
     prep.add_argument("--rest", choices=["open", "closed"], default="open", help="COG eye condition")
     prep.add_argument("--unive-pairing", choices=["none", "task-relative"], default="none")
     commands.add_parser("inspect", help="List coverage and feasible experiments")
@@ -57,14 +58,19 @@ def parse_args():
                 "cross-task-subject",
                 "subject-calibration",
                 "task-calibration",
+                "published-split",
+                "published-cross-task",
             ],
             default="cross-subject",
         )
+        p.add_argument("--evaluation-split", choices=["validation", "test"],
+                       help="Published holdout to evaluate (default validation)")
         p.add_argument(
             "--adaptation", nargs="+", choices=["pooled", "individual"], default=["pooled", "individual"]
         )
         p.add_argument("--calibration-seconds", type=float, nargs="+", default=[20.0])
-        p.add_argument("--modalities", nargs="+", default=["eeg"], help="eeg ppg eeg+ppg or HAL ppg+red+spo2")
+        p.add_argument("--modalities", nargs="+", default=["eeg"],
+                       help="Combine sensors with +. HAL full_fusion selects eeg+ppg+red+spo2+acc+gyro")
         p.add_argument(
             "--representations",
             nargs="+",
@@ -95,6 +101,8 @@ def parse_args():
         p.add_argument("--seed", type=int, default=42)
         p.add_argument("--max-folds", type=int)
         p.add_argument("--jobs", type=int, default=1)
+        if command == "run":
+            p.add_argument("--fold-jobs", type=int, default=1, help="Concurrent subject holdout folds")
         p.add_argument("--tune", action="store_true", help="Three-fold training-participant tuning")
         if command == "explore":
             p.add_argument(
@@ -157,7 +165,8 @@ def parse_args():
         if args.window is None:
             args.window = 4 if args.eeg_comparison else 20
         if args.stride is None:
-            args.stride = args.window / (2 if args.eeg_comparison else 4)
+            args.stride = (args.window if args.dataset == "ds009191"
+                           else args.window / (2 if args.eeg_comparison else 4))
     elif not args.data:
         parser.error("--data is required")
     elif args.command != "inspect" and not args.output and not args.dry_run:
@@ -187,7 +196,10 @@ def main():
             missing = set(args.tasks) - set(data.task)
             if missing:
                 raise ValueError(f"Unknown tasks: {sorted(missing)}. Use inspect to list tasks.")
-            data = data[data.task.isin(args.tasks) | data.level.eq("rest")]
+            selected = data.task.isin(args.tasks)
+            if data.dataset.iloc[0] != "ds009191":
+                selected |= data.level.eq("rest")
+            data = data[selected]
         if args.window is not None:
             data = data[data.duration.eq(args.window)]
         if data.empty:

@@ -16,6 +16,10 @@ from preprocessing.windows import valid_eeg_slice, window_starts
 
 
 def extract(sensor, stream, start, duration, representations=("standard",)):
+    if sensor == "fnirs":
+        from datasets.ds009191 import window_features
+
+        return window_features(stream, start, duration)
     times, x, fs, channels = stream
     if times is None and not hasattr(x, "get_data"):
         left, size = round(start * fs), round(duration * fs)
@@ -52,7 +56,8 @@ def extract(sensor, stream, start, duration, representations=("standard",)):
 def recording_rows(args, record, audit, files):
     subject, session, task, condition, path, prefix = record
     streams, bounds = load_recording(
-        args.dataset, path, prefix, task, condition, set(args.sensors), audit, files
+        args.dataset, path, prefix, task, condition, set(args.sensors), audit, files,
+        **({"include_task_rest": True} if getattr(args, "include_task_rest", False) else {}),
     )
     for name in sorted(set(args.sensors) - streams.keys()):
         audit.append(dict(sensor=name, status="missing"))
@@ -69,6 +74,10 @@ def recording_rows(args, record, audit, files):
         identity += ":" + task
     rows = []
     for left, right, level in bounds:
+        if args.dataset == "ds009191":
+            from datasets.ds009191 import CONDITIONS
+
+            condition = CONDITIONS[task][level]
         starts = window_starts(left, right, args.window, args.stride)
         if not len(starts):
             audit.append(dict(status="too_short", start=left, end=right))
@@ -103,6 +112,10 @@ def cache_key(record, args, code):
         sources = sorted(p for p in path.glob("*/*") if p.is_file())
     elif path.suffix == ".set":
         sources.append(path.with_suffix(".fdt"))
+    elif args.dataset == "ds009191":
+        from datasets.ds009191 import sidecars
+
+        sources.extend(sidecars(path))
     signature = [(str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns) for p in sources if p.is_file()]
     key = [
         code,
@@ -114,12 +127,16 @@ def cache_key(record, args, code):
         args.stride,
         args.representations,
     ]
+    if args.dataset == "ds009191":
+        key.append(getattr(args, "include_task_rest", False))
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()
 
 
 def prepare(args):
     if not args.input.is_dir():
         raise FileNotFoundError(f"Dataset directory not found: {args.input}")
+    if getattr(args, "include_task_rest", False) and args.dataset != "ds009191":
+        raise ValueError("--include-task-rest requires ds009191")
     available = SENSORS[args.dataset]
     if args.sensors == ["all"]:
         args.sensors = list(available)
@@ -133,18 +150,33 @@ def prepare(args):
         raise ValueError(f"Supported sensors for {args.dataset}: {' '.join(available)}")
     if not 0 < args.stride <= args.window or args.window < 4 or not np.isfinite(args.window):
         raise ValueError("Require window >= 4 and 0 < stride <= window")
-    sources = list(recordings(args.dataset, args.input, args.subjects, args.rest))
-    if args.tasks:
+    published = coverage = None
+    audit = []
+    if args.dataset == "ds009191":
+        from datasets.ds009191 import CONDITIONS, inventory
+
+        tasks = args.tasks or ["nback"]
+        if set(tasks) - CONDITIONS.keys():
+            raise ValueError("ds009191 supports --tasks nback intelligence")
+        published, audit, coverage = inventory(args.input, args.subjects, tasks)
+        sources = sorted(published)
+        for split, counts in coverage.items():
+            print(f"{split}: {counts['ready']}/{counts['expected']} ds009191 recordings ready", flush=True)
+    else:
+        sources = list(recordings(args.dataset, args.input, args.subjects, args.rest))
+    if args.tasks and published is None:
         sources = [r for r in sources if r[2] in args.tasks or r[3] == "rest"]
         missing = set(args.tasks) - {r[2] for r in sources}
         if missing:
             raise ValueError(f"No recordings for requested tasks: {sorted(missing)}")
-    if not sources:
+    if not sources and published is None:
         raise ValueError("No matching recordings")
     print(f"{len(sources)} recordings, sensors: {' '.join(args.sensors)}", flush=True)
     if args.dry_run:
         return
     params = {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}
+    if not params.get("include_task_rest"):
+        params.pop("include_task_rest", None)
     existing = args.output / "features.json"
     if existing.exists() and json.loads(existing.read_text())["parameters"] != params:
         raise FileExistsError("Preparation settings changed. Use a new output directory.")
@@ -154,6 +186,8 @@ def prepare(args):
     from importlib.metadata import PackageNotFoundError, version
 
     packages = {name: version(name) for name in ("numpy", "pandas", "scipy")}
+    if published is not None:
+        packages.update({name: version(name) for name in ("h5py", "pyarrow")})
     if "wavelet" in args.representations:
         try:
             packages["PyWavelets"] = version("PyWavelets")
@@ -166,7 +200,7 @@ def prepare(args):
         for p in sorted((root / folder).glob("*.py")):
             if p.name not in ("dataset.py", "splits.py", "personalization.py"):
                 code.update(p.read_bytes())
-    frames, audit = [], []
+    frames = []
     for i, record in enumerate(sources, 1):
         subject, session, task, level, path, prefix = record
         key = cache_key(record, args, code.hexdigest())
@@ -186,6 +220,14 @@ def prepare(args):
                 temp = saved.with_suffix(".partial")
                 temp.write_text(json.dumps([batch, log], default=float))
                 temp.replace(saved)
+        if published is not None:
+            split = published[record]
+            audit_entry = {"published_split": split}
+            if any(any(key.startswith("fnirs_") for key in row) for row in batch):
+                coverage[split]["prepared"] += 1
+            batch = [dict(row, published_split=split) for row in batch]
+        else:
+            audit_entry = {}
         print(f"{i}/{len(sources)} {subject} {session} {task} {level}: {len(batch)} windows", flush=True)
         audit.append(
             dict(
@@ -198,6 +240,7 @@ def prepare(args):
                 reused=reused,
                 candidates=len(batch),
                 events=log,
+                **audit_entry,
             )
         )
         if batch:
@@ -216,6 +259,8 @@ def prepare(args):
         comparison=extraction,
         code_sha256=code.hexdigest(),
     )
+    if coverage is not None:
+        schema["published_split_coverage"] = coverage
     temp = args.output / "features.partial"
     data.to_csv(temp, index=False)
     temp.replace(args.output / "features.csv")

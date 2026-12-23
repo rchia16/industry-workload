@@ -9,6 +9,8 @@ import pandas as pd
 REQUIRED = {"dataset", "subject", "session", "recording_id", "task", "condition",
             "label", "label_source", "sample_id", "start", "duration"}
 SIGNAL_COLUMNS = {"eeg_signal", "eeg_sfreq", "eeg_channels"}
+PHYSIOLOGICAL_EEG = {"eeg_frontal_theta_db", "eeg_posterior_alpha_db",
+                     "eeg_frontal_theta_posterior_alpha_db"}
 
 
 def validate_table(data, features):
@@ -77,6 +79,8 @@ class EEGWindowDataset:
 def feature_family(column):
     sensor, _, name = column.partition("_")
     if sensor == "eeg":
+        if column in PHYSIOLOGICAL_EEG:
+            return "eeg_physiological"
         if name.startswith(("wavelet_", "fourier_")):
             return "_".join(column.split("_")[:3])
         for key in ("relative", "entropy", "peak", "theta_alpha", "delta", "theta", "alpha", "beta"):
@@ -150,6 +154,18 @@ def read_experiment(path):
     data = data.replace([np.inf, -np.inf], np.nan)
     if schema["feature_version"] == "window_v2":
         validate_intervals(data)
+    if data.dataset.iloc[0] == "ds009191":
+        from datasets.ds009191 import CONDITIONS, SPLITS
+
+        if (
+            "published_split" not in data or not data.published_split.isin(SPLITS).all()
+            or data.groupby("subject").published_split.nunique().gt(1).any()
+            or not data.condition.eq(pd.Series(
+                [CONDITIONS.get(task, {}).get(level) for task, level in zip(data.task, data.level)],
+                index=data.index,
+            )).all()
+        ):
+            raise ValueError("Invalid ds009191 conditions or published participant splits")
     schema["families"] = {c: feature_family(c) for c in columns}
     return data, schema
 
@@ -164,6 +180,10 @@ def inspect_table(data, schema):
     print("Participants", " ".join(sorted(data.subject.unique())))
     print("Window counts before sensor selection")
     print(data.groupby(["duration", "task", "level"]).size().to_string())
+    if "published_split" in data:
+        print("Published split coverage (participants / windows)")
+        print(data.groupby("published_split").agg(participants=("subject", "nunique"),
+                                                 windows=("subject", "size")).to_string())
     for sensor in sorted({c.split("_")[0] for c in schema["features"]}):
         columns = [c for c in schema["features"] if c.startswith(sensor + "_")]
         usable = data[columns].notna().any(axis=1)
@@ -171,16 +191,25 @@ def inspect_table(data, schema):
         print(f"\n{sensor} | {len(subset)} windows | {subset.subject.nunique()} people")
         for family in sorted({schema["families"][c] for c in columns}):
             print(" ", family, " ".join(c for c in columns if schema["families"][c] == family))
-        for target, level in [("low-high", "low"), ("rest-high", "rest")]:
+        contrasts = [("low-high", "low")]
+        if subset.level.eq("rest").any() or "published_split" not in data:
+            contrasts.append(("rest-high", "rest"))
+        for target, level in contrasts:
             rows = subset[subset.level.isin([level, "high"])]
             people = rows.groupby("subject")["level"].nunique().eq(2).sum()
+            if "published_split" in data:
+                print(f"  {target} | paired participants {people}")
+                continue
             tasks = rows.loc[rows.level == "high", "task"].nunique()
             if level == "low":
                 tasks = rows.groupby("task")["level"].nunique().eq(2).sum()
             independent = rows[rows.level.eq("rest")].groupby("subject").recording_id.nunique().ge(2).sum()
             transfer = tasks >= 2 and (level == "low" or independent > 0)
             print(f"  {target} | paired participants {people} | task transfer candidate {transfer}")
-    print("Use run --dry-run to check exact fold and calibration feasibility.")
+    if "published_split" in data:
+        print("Use run --dry-run --protocol published-split --modalities fnirs to check validation feasibility.")
+    else:
+        print("Use run --dry-run to check exact fold and calibration feasibility.")
 
 
 def select_modalities(data, schema, args):
@@ -203,15 +232,24 @@ def select_modalities(data, schema, args):
         if unknown:
             raise ValueError(f"Unknown features or families: {sorted(unknown)}")
         columns = [c for c in columns if c in args.features or families[c] in args.features]
+    else:
+        columns = [c for c in columns if c not in PHYSIOLOGICAL_EEG]
     if data.duration.nunique() != 1:
         raise ValueError("Choose one --window length per comparison")
     available = sorted({c.split("_")[0] for c in columns})
     modalities = args.modalities if args.modalities != ["all"] else available
     selected = {}
     for modality in modalities:
-        sensors = set(modality.split("+"))
-        if sensors - set(available):
-            raise ValueError(f"Unavailable sensors for {modality}. Available: {' '.join(available)}")
+        if modality == "full_fusion":
+            if data.dataset.iloc[0] != "hal":
+                raise ValueError("full_fusion requires HAL data")
+            sensors = {"eeg", "ppg", "red", "spo2", "acc", "gyro"}
+        else:
+            sensors = set(modality.split("+"))
+        missing = sensors - set(available)
+        if missing:
+            raise ValueError(f"Unavailable sensors for {modality}: {' '.join(sorted(missing))}. "
+                             f"Available: {' '.join(available)}. Check preparation audit.json.")
         if (
             data.dataset.iloc[0] in ("universe", "unive")
             and sensors & MUSE

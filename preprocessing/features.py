@@ -102,6 +102,7 @@ def scalp_features(x, fs, channels, representations=("standard",)):
         return result
     result.update(eeg_features(x, fs, channels))
     f, psd = welch(x, fs, nperseg=round(4 * fs), axis=1)
+    regional_power = {}
     for region, indices in {
         "global": list(range(len(channels))),
         "frontal": [i for i, c in enumerate(channels) if c.upper().startswith(("F", "AF"))],
@@ -121,13 +122,19 @@ def scalp_features(x, fs, channels, representations=("standard",)):
         for band, (lo, hi) in BANDS.items():
             mask = (f >= lo) & (f < hi)
             bands[band] = trapezoid(power[mask], f[mask])
+        regional_power[region] = bands
         for band, value in bands.items():
             result[f"eeg_{region}_relative_{band}"] = value / max(sum(bands.values()), 1e-30)
         result[f"eeg_{region}_theta_alpha"] = bands["theta"] / max(bands["alpha"], 1e-30)
+    if {"frontal", "posterior"} <= regional_power.keys():
+        theta = float(10 * np.log10(max(regional_power["frontal"]["theta"] * 1e12, 1e-30)))
+        alpha = float(10 * np.log10(max(regional_power["posterior"]["alpha"] * 1e12, 1e-30)))
+        result.update(eeg_frontal_theta_db=theta, eeg_posterior_alpha_db=alpha,
+                      eeg_frontal_theta_posterior_alpha_db=theta - alpha)
     return result
 
 
-def cardiac_features(x, fs, duration, sensor):
+def cardiac_features(x, fs, duration, sensor, *, short_optical=False):
     from scipy.signal import butter, peak_widths, sosfiltfilt
 
     from preprocessing.ppg_entropy import waveform_entropy
@@ -141,7 +148,15 @@ def cardiac_features(x, fs, duration, sensor):
     else:
         filtered = filtered_window(x, fs)
         filtered *= polarity([filtered])
-        peaks = find_peaks(filtered, distance=0.4 * FS, prominence=0.25 * filtered.std())[0]
+        peaks, properties = find_peaks(filtered, distance=0.4 * FS, prominence=0.25 * filtered.std())
+        if short_optical:
+            # Measure waveform shape without estimating intervals or PRV.
+            if len(peaks) < 3:
+                raise ValueError("Short PPG morphology requires at least three peaks")
+            return {
+                "width_s": np.median(peak_widths(filtered, peaks)[0]) / FS,
+                "prominence": np.median(properties["prominences"]),
+            }
         result = interval_features(peaks / FS, duration)
         result["crest_s"], result["amplitude"] = pulse_features(filtered)[4:]
         result["width_s"] = np.median(peak_widths(filtered, peaks)[0]) / FS
@@ -171,7 +186,10 @@ def sensor_features(sensor, values, fs, duration, channels, representations=("st
     if sensor == "eeg":
         return scalp_features(values, fs, channels, representations)
     if sensor in ("ppg", "red", "ecg"):
-        features = cardiac_features(x, fs, duration, sensor)
+        short_optical = duration < 10 and (sensor, tuple(channels)) in {
+            ("ppg", ("ir",)), ("red", ("red",))
+        }
+        features = cardiac_features(x, fs, duration, sensor, short_optical=short_optical)
     elif sensor in ("acc", "gyro", "wrist"):
         from preprocessing.motion import IMU_FS, motion_filter
 

@@ -63,6 +63,7 @@ python main.py inspect --data data/hal
 | Dataset and local layout | Low / high tasks | Rest | Sensor names |
 |---|---|---|---|
 | `ds003838` with downloaded BIDS payloads in `sub-*` | `memory` spans 5 / 13, continuous same-condition runs including recall | Eyes closed | `eeg ecg ppg pupil gaze` |
+| `ds009191` with BIDS payloads and published `recordings/*.parquet` manifests | `nback` 1-Back / 2-Back, optional `intelligence` Easy / Hard | Annotated task rest with `--include-task-rest` | `fnirs` |
 | `universe` with the original `UNIVERSE_*.zip` files | Lab easy / hard in `arithmetic n-back stroop sudoku` | Relaxation video | Muse `eeg acc gyro`, E4 wrist `ppg eda temp hr wrist` |
 | `cog` with extracted `sub-*/ses-S*/eeg` files | `n-back` 0 / 2 and `matb` easy / difficult | Beginning and end eyes open, or `--rest closed` | `eeg ecg` |
 | `hal` with local participant XDF folders `P01`, etc. | `n_back spatial_n_back` levels 0 / 2 | Participant baseline | `eeg eog ppg red spo2 acc gyro quat` |
@@ -89,6 +90,69 @@ reuses compatible cached recordings. Change the output directory when changing
 preparation settings. Preserve the CSV and JSON together when sharing tables.
 Both raw and prepared data can contain participant identifiers.
 
+### Cognitive Aging TD-fNIRS N-back
+
+Place the three published `recordings/{train,validation,test}.parquet` manifests
+from the [Cognitive Aging dataset card](https://huggingface.co/datasets/KernelCo/cognitive-aging)
+in the local [OpenNeuro ds009191](https://openneuro.org/datasets/ds009191) BIDS root.
+Preparation only needs the locally complete N-back recordings. Run the same
+command again as more files arrive. The audit lists missing files, size
+mismatches, and rejected recordings. The feature schema tracks coverage by split.
+
+```bash
+python main.py prepare --dataset ds009191 --input /projects/BLVMob/industry-workload/data/ds009191-raw \
+    --tasks nback --output data/ds009191
+python main.py inspect --data data/ds009191
+python main.py run --data data/ds009191 --protocol published-split \
+    --modalities fnirs --models logistic --output results/ds009191-validation
+```
+
+The labels encode 1-Back versus 2-Back task difficulty. By default, preparation
+uses non-overlapping 20 s windows inside the annotated blocks. The features pool
+the mean, standard deviation, and slope of recording-centered log photon counts
+over paired prefrontal channels at 690 and 905 nm with 15–40 mm separation.
+Centering uses the full recording, so these optical summaries are retrospective.
+Validation and test both fit on published training participants. Use
+`--evaluation-split test` with a fresh output directory for final evaluation.
+The report includes a decision tree fitted only on elapsed time on the same
+windows, since the block schedule can predict the label.
+
+### Cross-task workload benchmark
+
+```bash
+bash scripts/cross_task_benchmark.sh --dry-run
+bash scripts/cross_task_benchmark.sh --pilot
+bash scripts/cross_task_benchmark.sh
+```
+
+The runner uses eight-second non-overlapping windows and separate logistic
+models for each dataset. The default run includes UNIVERSE, COG, and digit span.
+UNIVERSE holds out one of arithmetic, N-back, Stroop, or Sudoku and the test
+participant. COG holds out N-back or MATB and the test participant.
+Digit span uses held-out participants for span 5 versus 13 and rest versus 13.
+COG uses eyes-open rest and digit span uses eyes-closed rest.
+
+Use `bash scripts/cross_task_benchmark.sh --fold-jobs 4` to fit up to four
+EEG holdout folds concurrently. Preparation still runs one recording at a
+time. The default is one fold worker, and optional ds009191 uses serial
+published-split evaluation. Reports are written in fold order.
+
+Add ds009191 to the benchmark with `bash scripts/cross_task_benchmark.sh --with-fnirs`.
+Add `--dry-run` to preview the commands. The fNIRS benchmark holds out N-back or
+intelligence, evaluates on the published validation participants, and uses
+annotated task rest. To resume preparation as more recordings arrive, rerun with
+the same output root and profile (`--pilot` or full). Cached preparation is
+reused for unchanged recordings, and the benchmark writes a new run report.
+
+The EEG models use frontal theta log power, posterior alpha log power and
+their log power ratio. The TD-fNIRS report also includes the elapsed-time
+baseline. Look for `comparison.csv`, the run logs and the dataset reports under
+`/projects/BLVMob/industry-workload/results/cross-task-benchmark/runs`.
+Prepared data are cached under the same benchmark root. Set `BENCHMARK_PYTHON`
+to use a different Python executable, or `BENCHMARK_OUTPUT` to use a different
+output root. The raw data roots can be overridden with `BENCHMARK_UNIVERSE_INPUT`,
+`BENCHMARK_FNIRS_INPUT`, `BENCHMARK_COG_INPUT`, and `BENCHMARK_DIGIT_INPUT`.
+
 ## Compare models and sensors
 
 ```bash
@@ -110,6 +174,8 @@ hidden layer, a 500-iteration cap and a 0.001 convergence tolerance. Fixed setti
 parameters by participant-averaged balanced accuracy on three inner source-participant
 folds. It requires at least three source participants. RBF SVM, tuning and large
 univariate sweeps can be slow. `--jobs` affects forest and KNN workers.
+For `run --protocol cross-subject` or `cross-task-subject`, use `--fold-jobs N`
+to run outer folds concurrently. Use `--jobs 1` with multiple fold workers.
 
 Combine sensors with `+` to concatenate features. Separate choices with
 spaces to compare them on matched windows. `--modalities all` compares
@@ -117,9 +183,26 @@ individual sensors on their intersection. A sensor absent from one class,
 such as pupil in ds003838 rest, makes that matched contrast unavailable.
 Run a separate command with a smaller sensor set to study a larger cohort.
 
+For HAL, `full_fusion` selects `eeg+ppg+red+spo2+acc+gyro` in one model.
+Rebuild older four-second tables in a fresh directory if they lack PPG or red.
+For HAL windows under 10 seconds, each wavelength contributes median peak
+width and prominence when at least three peaks are detected. These windows
+omit pulse interval and variability features. SpO₂ has a separate quality check.
+
+```bash
+python main.py prepare --dataset hal --input data/raw/hal-mwl \
+    --window 4 --stride 2 --sensors eeg ppg red spo2 acc gyro \
+    --output data/hal-4s-full-fusion
+python main.py run --data data/hal-4s-full-fusion --target low-high \
+    --protocol subject-calibration --modalities full_fusion \
+    --calibration-seconds 4 10 20 40 60 120 240 --output results/hal-4s-full-fusion
+```
+
 | Protocol | Source and test data |
 |---|---|
 | `cross-subject` | Hold out each participant across the selected tasks |
+| `published-split` | Train on published ds009191 training participants and score the selected holdout |
+| `published-cross-task` | Train on published ds009191 training participants on the other task and score the selected holdout on the held-out task |
 | `cross-task` | Hold out each task, allowing participants seen on other tasks |
 | `cross-task-subject` | Exclude the test participant and test task from every source row |
 | `subject-calibration` | Hold out a participant, then add their labelled prefix to source training |

@@ -2,14 +2,17 @@
 
 import json
 import sys
+from threading import Barrier, get_ident
 
 import numpy as np
 import pandas as pd
 import pytest
+from threadpoolctl import threadpool_info
 
 from datasets.dataset import read_experiment
 from datasets.splits import calibration_partition, experiment_folds
 from examples.make_synthetic import workload_table
+from experiments import run_folds
 from main import main
 from preprocessing.features import sensor_features
 from trainer import MODEL_NAMES, training_features
@@ -35,6 +38,57 @@ def windows(tmp_path):
 def cli(monkeypatch, *args):
     monkeypatch.setattr(sys, "argv", ["main.py", *map(str, args)])
     main()
+
+
+def test_fold_workers_overlap_and_write_on_coordinator():
+    coordinator = get_ident()
+    barrier = Barrier(2, timeout=10)
+    writes = []
+
+    def evaluate(job, write):
+        assert get_ident() != coordinator
+        assert all(pool["num_threads"] == 1 for pool in threadpool_info() if pool["user_api"] == "openmp")
+        barrier.wait()
+        write(job[-1]["split"], "predictions.csv")
+
+    def write_csv(split, filename):
+        assert get_ident() == coordinator
+        writes.append((split, filename))
+
+    jobs = [(({"target": "low-high", "fold": name},), []) for name in ("one", "two")]
+    assert len(list(run_folds(jobs, 2, 0, evaluate, write_csv))) == 2
+    assert writes == [(0, "predictions.csv"), (1, "predictions.csv")]
+
+
+@pytest.mark.parametrize("protocol", ["cross-subject", "cross-task-subject"])
+def test_threaded_subject_folds_match_serial(windows, tmp_path, monkeypatch, protocol):
+    serial, threaded = (tmp_path / name for name in ("serial", "threaded"))
+    for output, jobs in ((serial, 1), (threaded, 2)):
+        cli(monkeypatch, "run", "--data", windows, "--output", output, "--protocol", protocol,
+            "--target", "low-high", "rest-high", "--max-folds", 3, "--fold-jobs", jobs)
+
+    def splits(path):
+        return json.loads((path / "splits.json").read_text())
+
+    assert len(splits(serial)) == 6
+    assert splits(serial) == splits(threaded)
+    for name in ("predictions.csv", "participant_metrics.csv", "exclusions.csv", "summary.csv"):
+        a, b = [pd.read_csv(folder / name) for folder in (serial, threaded)]
+        timing = [column for column in a if column.endswith((
+            "transform_seconds", "training_seconds", "prediction_seconds"
+        ))]
+        pd.testing.assert_frame_equal(a.drop(columns=timing), b.drop(columns=timing), atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [(["--fold-jobs", "0"], "must be positive"),
+     (["--fold-jobs", "2", "--jobs", "2"], "requires --jobs 1"),
+     (["--fold-jobs", "2", "--protocol", "cross-task"], "requires cross-subject or cross-task-subject")],
+)
+def test_invalid_fold_jobs(windows, monkeypatch, options, message):
+    with pytest.raises(ValueError, match=message):
+        cli(monkeypatch, "run", "--data", windows, "--dry-run", *options)
 
 
 @pytest.mark.parametrize(

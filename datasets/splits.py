@@ -123,6 +123,34 @@ def both_classes(rows):
     return set(counts[counts == 2].index)
 
 
+def published_folds(data, split, exclusions, cross_task=False):
+    """Hold out published participants and, optionally, a task."""
+    tasks = sorted(data.loc[data.level.eq("high"), "task"].unique())
+    if cross_task and len(tasks) < 2:
+        exclusions.append(dict(reason="Published task transfer requires two workload tasks"))
+        return
+    for task in tasks if cross_task else [None]:
+        fold = task or split
+        source = data.published_split.eq("train")
+        target = data.published_split.eq(split)
+        if task is not None:
+            source &= data.task.isin(set(tasks) - {task})
+            target &= data.task.eq(task)
+        train = data[source & data.usable]
+        held = data[target & data.usable]
+        train = train[train.subject.isin(both_classes(train))]
+        held = held[held.subject.isin(both_classes(held))]
+        for selected, rows in ((source, train), (target, held)):
+            for subject in sorted(set(data.loc[selected, "subject"]) - set(rows.subject)):
+                exclusions.append(dict(fold=fold, subject=subject, reason="Missing usable classes"))
+        if train.empty or held.empty:
+            exclusions.append(dict(fold=fold, reason=f"Need usable participants in train and {split}"))
+            continue
+        if set(train.subject) & set(held.subject) or set(train.recording_id) & set(held.recording_id):
+            raise ValueError("Published fold shares participants or recordings across train and evaluation")
+        yield fold, train.index, [], held.index, "zero-shot", 0
+
+
 def experiment_folds(data, protocol, budgets, adaptation, exclusions):
     """Hold out people or tasks. Keep the same tests for every adaptation arm."""
     if data.empty:

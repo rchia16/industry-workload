@@ -277,6 +277,8 @@ def save_settings(data, schema, args):
             or params.get("subjects")
             or params.get("partial_run")
             or params.get("synthetic")
+            or any(count["prepared"] < count["expected"]
+                   for count in schema.get("published_split_coverage", {}).values())
         ),
     )
     (output / "config.json").write_text(json.dumps(config, default=str, indent=2))
